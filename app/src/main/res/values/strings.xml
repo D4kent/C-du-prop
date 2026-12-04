@@ -1,0 +1,4 @@
+<resources>
+    <string name="access_label">Coup de Balai – vidage du cache</string>
+    <string name="access_desc">Permet à Coup de Balai d\'ouvrir la page de chaque appli dans les Paramètres et d\'appuyer pour toi sur « Vider le cache ». Le service n\'agit que quand tu lances un nettoyage du cache depuis l\'appli. Il ne lit rien d\'autre.</string>
+</resources>

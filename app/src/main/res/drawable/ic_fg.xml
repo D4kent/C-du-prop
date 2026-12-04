@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- manche du balai -->
+    <path android:strokeColor="#F4D9A6" android:strokeWidth="5" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M70,30L52,58"/>
+    <!-- brosse -->
+    <path android:fillColor="#FFC94A" android:pathData="M46,54L60,63L52,80L32,68Z"/>
+    <path android:strokeColor="#E0A82E" android:strokeWidth="2" android:fillColor="#00000000" android:pathData="M38,71L45,58M44,74L51,61M50,77L56,64"/>
+    <!-- étincelles -->
+    <path android:fillColor="#FFFFFF" android:pathData="M74,52l2,5l5,2l-5,2l-2,5l-2,-5l-5,-2l5,-2z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M36,36l1.5,3.5l3.5,1.5l-3.5,1.5l-1.5,3.5l-1.5,-3.5l-3.5,-1.5l3.5,-1.5z"/>
+</vector>

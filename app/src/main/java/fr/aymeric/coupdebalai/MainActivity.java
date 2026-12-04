@@ -1,0 +1,242 @@
+package fr.aymeric.coupdebalai;
+
+import android.app.Activity;
+import android.app.AppOpsManager;
+import android.app.usage.StorageStatsManager;
+import android.content.Intent;
+import android.media.MediaScannerConnection;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Process;
+import android.os.storage.StorageManager;
+import android.provider.Settings;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Écran principal : une WebView qui affiche l'interface (assets/index.html).
+ * Le JavaScript de la page parle au Java via l'objet « Android » (classe Bridge plus bas).
+ */
+public class MainActivity extends Activity {
+    private WebView web;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    // Un seul fil d'exécution en arrière-plan : les analyses ne bloquent jamais l'écran.
+    private final ExecutorService bg = Executors.newSingleThreadExecutor();
+    private volatile String lastScan = "{}";
+    private volatile String lastApps = "[]";
+    private volatile boolean busy = false;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(true); // pour afficher les miniatures des photos (file:///storage/...)
+        s.setMediaPlaybackRequiresUserGesture(false);
+        web.addJavascriptInterface(new Bridge(), "Android");
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                return !"file".equals(r.getUrl().getScheme());
+            }
+        });
+        setContentView(web);
+        web.loadUrl("file:///android_asset/index.html");
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        js("window.onResumeApp && onResumeApp()");
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent != null && intent.hasExtra("cacheDone")) {
+            int n = intent.getIntExtra("cacheDone", 0);
+            int total = intent.getIntExtra("cacheTotal", 0);
+            js("window.onCacheDone && onCacheDone(" + n + "," + total + ")");
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        web.evaluateJavascript("window.onBack ? onBack() : 0", r -> { if (!"1".equals(r)) finish(); });
+    }
+
+    /** Exécute du JavaScript dans la page, depuis n'importe quel fil. */
+    void js(String code) {
+        ui.post(() -> { if (web != null) web.evaluateJavascript(code, null); });
+    }
+
+    static String q(String s) { return JSONObject.quote(s); }
+
+    boolean hasStorage() { return Environment.isExternalStorageManager(); }
+
+    boolean hasUsage() {
+        AppOpsManager ops = (AppOpsManager) getSystemService(APP_OPS_SERVICE);
+        int mode = ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), getPackageName());
+        return mode == AppOpsManager.MODE_ALLOWED;
+    }
+
+    void open(Intent i) {
+        try { startActivity(i); } catch (Exception e) { js("toast('Impossible d\\'ouvrir cette page')"); }
+    }
+
+    /** Toutes les méthodes marquées @JavascriptInterface sont appelables depuis la page : Android.nom() */
+    class Bridge {
+        @JavascriptInterface
+        public String perms() {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("storage", hasStorage());
+                o.put("usage", hasUsage());
+                o.put("access", CacheService.isEnabled(MainActivity.this));
+                o.put("pkg", getPackageName());
+                return o.toString();
+            } catch (Exception e) { return "{}"; }
+        }
+
+        @JavascriptInterface
+        public void askStorage() {
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) {
+                open(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+            }
+        }
+
+        @JavascriptInterface
+        public void askUsage() {
+            try {
+                startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) {
+                open(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));
+            }
+        }
+
+        @JavascriptInterface
+        public void askAccess() { open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+
+        /** Espace total / libre du téléphone, en octets. */
+        @JavascriptInterface
+        public String storage() {
+            try {
+                StorageStatsManager ssm = (StorageStatsManager) getSystemService(STORAGE_STATS_SERVICE);
+                JSONObject o = new JSONObject();
+                o.put("total", ssm.getTotalBytes(StorageManager.UUID_DEFAULT));
+                o.put("free", ssm.getFreeBytes(StorageManager.UUID_DEFAULT));
+                return o.toString();
+            } catch (Exception e) {
+                File d = Environment.getDataDirectory();
+                return "{\"total\":" + d.getTotalSpace() + ",\"free\":" + d.getUsableSpace() + "}";
+            }
+        }
+
+        @JavascriptInterface
+        public void scan() {
+            if (busy) return;
+            busy = true;
+            bg.execute(() -> {
+                try {
+                    File root = Environment.getExternalStorageDirectory();
+                    lastScan = Scanner.run(root, msg -> js("onProgress(" + q(msg) + ")"));
+                    js("onScanDone()");
+                } catch (Throwable t) {
+                    js("onError(" + q("Analyse interrompue : " + t.getMessage()) + ")");
+                } finally { busy = false; }
+            });
+        }
+
+        @JavascriptInterface
+        public String scanResult() { return lastScan; }
+
+        /** Supprime les chemins reçus (tableau JSON). Ne touche qu'au stockage partagé. */
+        @JavascriptInterface
+        public void delete(String json) {
+            bg.execute(() -> {
+                int n = 0; long bytes = 0;
+                List<String> gone = new ArrayList<>();
+                JSONArray done = new JSONArray();
+                try {
+                    String root = Environment.getExternalStorageDirectory().getCanonicalPath();
+                    JSONArray a = new JSONArray(json);
+                    for (int i = 0; i < a.length(); i++) {
+                        File f = new File(a.getString(i));
+                        String p = f.getCanonicalPath();
+                        // Sécurité : jamais en dehors du stockage partagé, jamais Android/data ni obb
+                        if (!p.startsWith(root + "/") || p.startsWith(root + "/Android/data")
+                                || p.startsWith(root + "/Android/obb")) continue;
+                        if (f.isDirectory()) {
+                            if (Scanner.deleteEmptyTree(f)) { n++; done.put(a.getString(i)); }
+                        } else {
+                            long len = f.length();
+                            if (f.delete()) { n++; bytes += len; gone.add(p); done.put(a.getString(i)); }
+                        }
+                        if (i % 50 == 0) js("onProgress(" + q("Suppression… " + i + " / " + a.length()) + ")");
+                    }
+                } catch (Exception ignored) {}
+                // Prévient la galerie que ces fichiers n'existent plus
+                if (!gone.isEmpty())
+                    MediaScannerConnection.scanFile(MainActivity.this, gone.toArray(new String[0]), null, null);
+                js("onDeleted(" + n + "," + bytes + "," + done + ")");
+            });
+        }
+
+        @JavascriptInterface
+        public void apps() {
+            bg.execute(() -> {
+                try {
+                    lastApps = AppLister.run(MainActivity.this);
+                    js("onAppsDone()");
+                } catch (Throwable t) {
+                    js("onError(" + q("Liste des applis impossible : " + t.getMessage()) + ")");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String appsResult() { return lastApps; }
+
+        @JavascriptInterface
+        public void openApp(String pkg) {
+            open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pkg)));
+        }
+
+        @JavascriptInterface
+        public void uninstall(String pkg) {
+            open(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg)));
+        }
+
+        /** Lance le vidage automatique du cache des applis reçues (tableau JSON de noms de paquets). */
+        @JavascriptInterface
+        public boolean clearCaches(String json) {
+            try {
+                JSONArray a = new JSONArray(json);
+                ArrayList<String> list = new ArrayList<>();
+                for (int i = 0; i < a.length(); i++) list.add(a.getString(i));
+                return CacheService.start(list);
+            } catch (Exception e) { return false; }
+        }
+    }
+}

@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Coup de Balai</title>
+<style>
+  :root{--brand:#0E7C66;--brand2:#13A383;--ink:#14211D;--mute:#5E6F69;--line:#E1EAE6;--bg:#F2F7F5;--card:#fff;--warn:#D9480F;--sun:#FFC94A}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:system-ui,-apple-system,Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
+  header{background:var(--brand);color:#fff;padding:18px 18px 22px}
+  header h1{margin:0;font-size:21px;font-weight:700;letter-spacing:.2px}
+  header p{margin:4px 0 0;opacity:.85;font-size:13px}
+  main{padding:14px 14px 150px}
+  .card{background:var(--card);border-radius:16px;padding:16px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+  .row{display:flex;align-items:center;gap:12px}
+  .grow{flex:1;min-width:0}
+  .mute{color:var(--mute);font-size:13px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:12px;padding:12px 16px;font-size:15px;font-weight:600;background:var(--brand);color:#fff;width:100%}
+  .btn.light{background:#E3F2ED;color:var(--brand)}
+  .btn.small{width:auto;padding:8px 12px;font-size:13px;border-radius:10px}
+  .btn.danger{background:var(--warn)}
+  .btn:disabled{opacity:.45}
+  h2{font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:var(--mute);margin:20px 4px 8px}
+  /* jauge */
+  .gauge{display:flex;align-items:center;gap:16px}
+  .ring{width:92px;height:92px;flex:none}
+  .big{font-size:26px;font-weight:700}
+  .bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:8px}
+  .bar i{display:block;height:100%;background:var(--brand2)}
+  /* groupes */
+  .grp-head{display:flex;align-items:center;gap:12px}
+  .chk{width:24px;height:24px;border-radius:7px;border:2px solid #B5C7C0;flex:none;display:flex;align-items:center;justify-content:center;background:#fff}
+  .chk.on{background:var(--brand);border-color:var(--brand)}
+  .chk.half{background:#9BD3C4;border-color:#9BD3C4}
+  .chk.on::after{content:"";width:6px;height:11px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-1px,-1px)}
+  .chk.half::after{content:"";width:10px;height:2.5px;background:#fff;border-radius:2px}
+  .size{font-weight:700;white-space:nowrap}
+  .arrow{color:var(--mute);transition:transform .2s;font-size:18px}
+  .open .arrow{transform:rotate(90deg)}
+  .list{margin-top:12px;border-top:1px solid var(--line);display:none}
+  .open .list{display:block}
+  .it{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+  .thumb{width:44px;height:44px;border-radius:8px;background:#E9F0ED center/cover no-repeat;flex:none;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--mute);overflow:hidden}
+  .thumb img{width:100%;height:100%;object-fit:cover}
+  .name{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .path{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dup{background:#F6FAF8;border-radius:12px;padding:4px 10px;margin:10px 0}
+  .keep{font-size:11px;font-weight:700;color:var(--brand);background:#DDF1EA;border-radius:6px;padding:2px 6px}
+  .more{text-align:center;padding:12px;color:var(--brand);font-weight:600}
+  /* barre du bas */
+  .dock{position:fixed;left:0;right:0;bottom:64px;padding:10px 14px;background:linear-gradient(transparent,var(--bg) 30%)}
+  nav{position:fixed;left:0;right:0;bottom:0;height:64px;background:#fff;display:flex;border-top:1px solid var(--line)}
+  nav button{flex:1;border:0;background:none;font-size:12px;color:var(--mute);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-weight:600}
+  nav button.on{color:var(--brand)}
+  nav svg{width:24px;height:24px}
+  /* applis */
+  .app{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .app img{width:40px;height:40px;border-radius:10px;flex:none}
+  .tag{font-size:11px;font-weight:700;border-radius:6px;padding:2px 6px;background:#FFF1DA;color:#9A5B00;margin-left:6px}
+  .seg{display:flex;background:#E3ECE8;border-radius:12px;padding:3px;margin-bottom:12px}
+  .seg button{flex:1;border:0;background:none;padding:8px 4px;border-radius:9px;font-size:13px;font-weight:600;color:var(--mute)}
+  .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+  .switch{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);margin:0 4px 10px}
+  /* superpositions */
+  .ov{position:fixed;inset:0;background:rgba(10,20,16,.6);display:flex;align-items:flex-end;z-index:10}
+  .ov.hidden{display:none}
+  .sheet{background:#fff;width:100%;border-radius:20px 20px 0 0;padding:20px 18px 26px;max-height:88vh;overflow:auto}
+  .sheet h3{margin:0 0 8px;font-size:18px}
+  .preview{position:fixed;inset:0;background:#000;z-index:11;display:flex;align-items:center;justify-content:center}
+  .preview img,.preview video{max-width:100%;max-height:100%}
+  .preview.hidden{display:none}
+  .toast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:#1E2A26;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:20;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90%;text-align:center}
+  .toast.show{opacity:1}
+  .spin{width:42px;height:42px;border:4px solid #CFE7DF;border-top-color:var(--brand);border-radius:50%;animation:sp 0.9s linear infinite;margin:6px auto 14px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .center{text-align:center}
+  ol.steps{padding-left:20px;margin:10px 0;line-height:1.5}
+  ol.steps li{margin-bottom:8px}
+  .pill{display:inline-block;background:#E3F2ED;color:var(--brand);border-radius:20px;padding:3px 10px;font-size:12px;font-weight:700}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Coup de Balai</h1>
+  <p id="subtitle">Fais de la place sur ton Pixel</p>
+</header>
+<main id="main"></main>
+<div class="dock" id="dock"></div>
+<nav>
+  <button id="t-files" class="on" onclick="tab('files')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Fichiers</button>
+  <button id="t-apps" onclick="tab('apps')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg>Applis</button>
+  <button id="t-cache" onclick="tab('cache')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>Cache</button>
+</nav>
+
+<div class="ov hidden" id="ov" onclick="if(event.target===this)closeSheet()"><div class="sheet" id="sheet"></div></div>
+<div class="preview hidden" id="pv" onclick="closePreview()"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ---------- Outils ---------- */
+const A = window.Android;              // le pont vers le code Java
+const $ = id => document.getElementById(id);
+const S = {                            // « état » de l'appli : tout ce qu'elle sait à un instant donné
+  tab:'files', perms:{}, scan:null, scanning:false, progress:'',
+  sel:new Set(), size:new Map(), openG:new Set(), shown:{},
+  apps:null, appsLoading:false, appSort:'size', showSys:false,
+  cacheSel:null, cleaning:false
+};
+const IMG = ['jpg','jpeg','png','webp','gif','heic','bmp'];
+const VID = ['mp4','mkv','webm','3gp','mov','avi'];
+
+function fmt(b){
+  if(!b) return '0 o';
+  const u=['o','Ko','Mo','Go','To']; let i=0;
+  while(b>=1024&&i<4){b/=1024;i++}
+  return (i<2?Math.round(b):b.toLocaleString('fr-FR',{maximumFractionDigits:b<10?1:0}))+' '+u[i];
+}
+function ago(t){
+  if(!t) return 'jamais (sur 1 an)';
+  const d=Math.floor((Date.now()-t)/864e5);
+  if(d<1) return "aujourd'hui"; if(d<2) return 'hier';
+  if(d<31) return 'il y a '+d+' j';
+  if(d<365) return 'il y a '+Math.round(d/30)+' mois';
+  return 'il y a plus d’un an';
+}
+function date(t){ return new Date(t).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'}) }
+function ext(p){ const i=p.lastIndexOf('.'); return i<0?'':p.slice(i+1).toLowerCase() }
+function base(p){ return p.slice(p.lastIndexOf('/')+1) }
+function dir(p){ const r=S.scan?S.scan.root:''; return p.slice(0,p.lastIndexOf('/')).replace(r,'')||'/' }
+function enc(p){ return encodeURIComponent(p).replace(/'/g,'%27') }
+function fileUrl(p){ return 'file://'+p.split('/').map(encodeURIComponent).join('/') }
+function esc(s){ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])) }
+function toast(m){ const t=$('toast'); t.textContent=m; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),2600) }
+function perms(){ try{ S.perms=JSON.parse(A.perms()) }catch(e){ S.perms={} } return S.perms }
+
+/* ---------- Navigation ---------- */
+function tab(t){
+  S.tab=t;
+  ['files','apps','cache'].forEach(x=>$('t-'+x).classList.toggle('on',x===t));
+  if((t==='apps'||t==='cache') && !S.apps && !S.appsLoading && perms().usage) loadApps();
+  render(); window.scrollTo(0,0);
+}
+function render(){
+  perms();
+  if(S.tab==='files') renderFiles();
+  else if(S.tab==='apps') renderApps();
+  else renderCache();
+}
+// Appelé par Java quand on revient dans l'appli (après avoir donné une autorisation par ex.)
+function onResumeApp(){
+  const before=JSON.stringify(S.perms); perms();
+  const changed=before!==JSON.stringify(S.perms);
+  if(S.perms.usage && !S.apps && !S.appsLoading && S.tab!=='files'){ loadApps(); return }
+  if(changed) render();
+}
+function onBack(){
+  if(!$('pv').classList.contains('hidden')){ closePreview(); return 1 }
+  if(!$('ov').classList.contains('hidden')){ closeSheet(); return 1 }
+  if(S.tab!=='files'){ tab('files'); return 1 }
+  return 0;
+}
+function onError(m){ S.scanning=false; S.appsLoading=false; toast(m); render() }
+
+/* ---------- Onglet Fichiers ---------- */
+function storageCard(){
+  let st={}; try{ st=JSON.parse(A.storage()) }catch(e){}
+  const used=st.total-st.free, pct=st.total?used/st.total:0;
+  const R=38, C=2*Math.PI*R;
+  return `<div class="card gauge">
+    <svg class="ring" viewBox="0 0 92 92"><circle cx="46" cy="46" r="${R}" fill="none" stroke="#E1EAE6" stroke-width="10"/>
+    <circle cx="46" cy="46" r="${R}" fill="none" stroke="${pct>.85?'#D9480F':'#13A383'}" stroke-width="10" stroke-linecap="round"
+      stroke-dasharray="${C*pct} ${C}" transform="rotate(-90 46 46)"/>
+    <text x="46" y="52" text-anchor="middle" font-size="18" font-weight="700" fill="#14211D">${Math.round(pct*100)}%</text></svg>
+    <div class="grow"><div class="mute">Stockage utilisé</div><div class="big">${fmt(used)}</div>
+    <div class="mute">sur ${fmt(st.total)} · <b style="color:#0E7C66">${fmt(st.free)} libres</b></div></div></div>`;
+}
+function permCard(title,text,btn,fn){
+  return `<div class="card"><b>${title}</b><p class="mute" style="margin:6px 0 12px">${text}</p>
+    <button class="btn" onclick="${fn}">${btn}</button></div>`;
+}
+const SECS = {junk:'Fichiers inutiles', big:'Doublons et gros fichiers', wa:'WhatsApp, captures et téléchargements'};
+
+function groupItems(g){ return g.id==='dupes' ? g.items.flat() : g.items }
+function groupSize(g){ return groupItems(g).reduce((a,x)=>a+x.s,0) }
+function groupSel(g){
+  // les éléments cochables : pour les doublons, tous sauf le premier de chaque groupe
+  const items = g.id==='dupes' ? g.items.flatMap(d=>d.slice(1)) : g.items;
+  let n=0; items.forEach(x=>{ if(S.sel.has(x.p)) n++ });
+  return {items,n};
+}
+function selTotal(){ let t=0; S.sel.forEach(p=>t+=S.size.get(p)||0); return t }
+
+function renderFiles(){
+  $('dock').innerHTML='';
+  let h=storageCard();
+  if(!S.perms.storage){
+    h+=permCard('Autorise l’accès aux fichiers',
+      'Pour trouver les fichiers inutiles, Coup de Balai doit pouvoir lire ton stockage. Active « Autoriser l’accès pour gérer tous les fichiers », puis reviens ici.',
+      'Ouvrir le réglage','A.askStorage()');
+    $('main').innerHTML=h; return;
+  }
+  if(S.scanning){
+    h+=`<div class="card center"><div class="spin"></div><b>Analyse en cours…</b>
+      <p class="mute" style="white-space:pre-line;word-break:break-all">${esc(S.progress)}</p></div>`;
+    $('main').innerHTML=h; return;
+  }
+  if(!S.scan){
+    h+=`<div class="card center"><p style="margin:4px 0 14px">Recherche des fichiers inutiles, des doublons, des gros fichiers et des médias WhatsApp.</p>
+      <button class="btn" onclick="startScan()">Analyser le téléphone</button></div>`;
+    $('main').innerHTML=h; return;
+  }
+  const groups=S.scan.groups.filter(g=>g.items.length);
+  if(!groups.length) h+=`<div class="card center"><b>Tout est propre ✨</b><p class="mute">Rien à nettoyer pour l’instant.</p></div>`;
+  for(const sec in SECS){
+    const gs=groups.filter(g=>g.sec===sec); if(!gs.length) continue;
+    h+=`<h2>${SECS[sec]}</h2>`;
+    gs.forEach(g=>h+=groupCard(g));
+  }
+  h+=`<p class="center"><button class="btn light small" onclick="startScan()">Relancer l’analyse</button></p>`;
+  $('main').innerHTML=h;
+  renderDock();
+}
+function groupCard(g){
+  const {items,n}=groupSel(g);
+  const cls = n===0?'':(n===items.length?'on':'half');
+  const count = g.id==='dupes' ? `${g.items.length} groupe${g.items.length>1?'s':''} · ${items.length} copie${items.length>1?'s':''}`
+                               : `${g.items.length} élément${g.items.length>1?'s':''}`;
+  const sz = g.id==='dupes' ? items.reduce((a,x)=>a+x.s,0) : groupSize(g);
+  const open=S.openG.has(g.id);
+  return `<div class="card ${open?'open':''}" id="g-${esc(g.id)}">
+    <div class="grp-head">
+      <div class="chk ${cls}" onclick="toggleGroup('${esc(g.id)}')"></div>
+      <div class="grow" onclick="openGroup('${esc(g.id)}')"><b>${esc(g.title)}</b><div class="mute">${count}</div></div>
+      <div class="size" onclick="openGroup('${esc(g.id)}')">${fmt(sz)}</div>
+      <div class="arrow" onclick="openGroup('${esc(g.id)}')">›</div>
+    </div>
+    ${open?`<div class="list">${g.desc?`<p class="mute">${esc(g.desc)}</p>`:''}${groupList(g)}</div>`:''}
+  </div>`;
+}
+function thumb(p,isDir){
+  if(isDir) return `<div class="thumb">📁</div>`;
+  const e=ext(p);
+  if(IMG.includes(e)) return `<div class="thumb" onclick="event.stopPropagation();preview('${enc(p)}')"><img loading="lazy" src="${fileUrl(p)}" onerror="this.remove()"></div>`;
+  if(VID.includes(e)) return `<div class="thumb" style="background:#1E2A26;color:#fff" onclick="event.stopPropagation();preview('${enc(p)}')">▶</div>`;
+  return `<div class="thumb">${esc(e.toUpperCase().slice(0,4)||'?')}</div>`;
+}
+function itemRow(x,gid,keep){
+  const on=S.sel.has(x.p), isDir=gid==='empty';
+  return `<div class="it" onclick="${keep?'':`toggleItem('${enc(x.p)}','${enc(gid)}')`}">
+    ${keep?`<span class="keep">Gardé</span>`:`<div class="chk ${on?'on':''}"></div>`}
+    ${thumb(x.p,isDir)}
+    <div class="grow"><div class="name">${esc(base(x.p))}</div>
+    <div class="path">${esc(dir(x.p))}${isDir?'':' · '+date(x.m)}</div></div>
+    ${isDir?'':`<div class="size" style="font-size:13px">${fmt(x.s)}</div>`}
+  </div>`;
+}
+function groupList(g){
+  const lim=S.shown[g.id]||60; let h='';
+  if(g.id==='dupes'){
+    g.items.slice(0,lim/3|0||20).forEach(d=>{
+      h+=`<div class="dup">${d.map((x,i)=>itemRow(x,g.id,i===0)).join('')}</div>`;
+    });
+    if(g.items.length>(lim/3|0||20)) h+=`<div class="more" onclick="more('${g.id}')">Afficher plus</div>`;
+  } else {
+    const list=[...g.items].sort((a,b)=>b.s-a.s);
+    list.slice(0,lim).forEach(x=>h+=itemRow(x,g.id,false));
+    if(list.length>lim) h+=`<div class="more" onclick="more('${esc(g.id)}')">Afficher plus (${list.length-lim} restants)</div>`;
+  }
+  return h;
+}
+function findGroup(id){ return S.scan.groups.find(g=>g.id===id) }
+function openGroup(id){ S.openG.has(id)?S.openG.delete(id):S.openG.add(id); refreshGroup(id) }
+function more(id){ S.shown[id]=(S.shown[id]||60)+120; refreshGroup(id) }
+function toggleGroup(id){
+  const g=findGroup(id), {items,n}=groupSel(g);
+  const on = n<items.length;
+  items.forEach(x=>on?S.sel.add(x.p):S.sel.delete(x.p));
+  refreshAll();
+}
+function toggleItem(enc,gid){
+  const p=decodeURIComponent(enc);
+  S.sel.has(p)?S.sel.delete(p):S.sel.add(p);
+  refreshAll(gid);
+}
+// Un même fichier peut apparaître dans plusieurs groupes (ex. doublon ET WhatsApp) : on redessine tout,
+// en gardant la position de défilement.
+function refreshAll(){ const y=window.scrollY; renderFiles(); window.scrollTo(0,y) }
+function refreshGroup(id){
+  const el=$('g-'+id); if(!el){ refreshAll(); return }
+  const tmp=document.createElement('div'); tmp.innerHTML=groupCard(findGroup(id));
+  el.replaceWith(tmp.firstElementChild);
+}
+function renderDock(){
+  const n=S.sel.size, t=selTotal();
+  $('dock').innerHTML = n ? `<button class="btn danger" onclick="confirmDelete()">Supprimer ${n} élément${n>1?'s':''} · ${fmt(t)}</button>` : '';
+}
+
+function startScan(){
+  S.scanning=true; S.progress='Démarrage…'; S.scan=null; S.sel.clear(); S.openG.clear(); S.shown={};
+  render(); A.scan();
+}
+function onProgress(m){
+  S.progress=m;
+  if(S.scanning && S.tab==='files'){ const p=document.querySelector('.card.center p.mute'); if(p) p.textContent=m }
+  else if(S.deleting){ toast(m) }
+}
+function onScanDone(){
+  S.scanning=false;
+  try{ S.scan=JSON.parse(A.scanResult()) }catch(e){ S.scan={groups:[]} }
+  S.size.clear(); S.sel.clear();
+  S.scan.groups.forEach(g=>{
+    groupItems(g).forEach(x=>S.size.set(x.p,x.s));
+    if(g.def) groupSel(g).items.forEach(x=>S.sel.add(x.p));   // cochés d'office
+  });
+  // Un fichier « gardé » dans un groupe de doublons ne doit jamais être coché par un autre groupe
+  // (ex. il est aussi dans les gros fichiers) : on laisse l'utilisateur décider, mais pas d'office.
+  render();
+  const t=selTotal();
+  toast(t?`${fmt(t)} peuvent être libérés`:'Analyse terminée');
+}
+function confirmDelete(){
+  const kept=new Set();
+  const dg=findGroup('dupes'); if(dg) dg.items.forEach(d=>kept.add(d[0].p));
+  const risky=[...S.sel].filter(p=>kept.has(p)).length;
+  $('sheet').innerHTML=`<h3>Supprimer définitivement ?</h3>
+    <p class="mute">${S.sel.size} élément${S.sel.size>1?'s':''} · <b>${fmt(selTotal())}</b> libérés. Les fichiers supprimés ici ne passent pas par la corbeille.</p>
+    ${risky?`<p style="color:#D9480F;font-weight:600">Attention : ${risky} fichier${risky>1?'s':''} que tu gardes comme original de doublon ${risky>1?'sont aussi cochés':'est aussi coché'} ailleurs. Tous les exemplaires seraient supprimés.</p>`:''}
+    <div class="row" style="margin-top:16px"><button class="btn light" onclick="closeSheet()">Annuler</button>
+    <button class="btn danger" onclick="doDelete()">Supprimer</button></div>`;
+  $('ov').classList.remove('hidden');
+}
+function closeSheet(){ $('ov').classList.add('hidden') }
+function doDelete(){
+  closeSheet(); S.deleting=true; toast('Suppression…');
+  A.delete(JSON.stringify([...S.sel]));
+}
+function onDeleted(n,bytes,done){
+  S.deleting=false;
+  const gone=new Set(done);
+  gone.forEach(p=>S.sel.delete(p));
+  // On retire les éléments supprimés de toutes les listes
+  S.scan.groups.forEach(g=>{
+    if(g.id==='dupes') g.items=g.items.map(d=>d.filter(x=>!gone.has(x.p))).filter(d=>d.length>1);
+    else g.items=g.items.filter(x=>!gone.has(x.p));
+  });
+  render();
+  toast(n?`${n} élément${n>1?'s':''} supprimé${n>1?'s':''} · ${fmt(bytes)} libérés 🎉`:'Rien n’a pu être supprimé');
+}
+function preview(enc){
+  const p=decodeURIComponent(enc), e=ext(p), src=fileUrl(p);
+  $('pv').innerHTML = VID.includes(e) ? `<video src="${src}" controls autoplay onclick="event.stopPropagation()"></video>` : `<img src="${src}">`;
+  $('pv').classList.remove('hidden');
+}
+function closePreview(){ $('pv').classList.add('hidden'); $('pv').innerHTML='' }
+
+/* ---------- Onglet Applis ---------- */
+function loadApps(){ S.appsLoading=true; render(); A.apps() }
+function onAppsDone(){
+  S.appsLoading=false;
+  try{ S.apps=JSON.parse(A.appsResult()) }catch(e){ S.apps=[] }
+  S.apps.forEach(a=>a.total=a.app+a.data);
+  S.cacheSel=null;
+  render();
+}
+function usageGate(){
+  if(S.perms.usage) return '';
+  return permCard('Autorise l’accès aux statistiques',
+    'Pour connaître la taille de chaque appli, son cache et la dernière fois que tu l’as ouverte, active Coup de Balai dans « Accès aux données d’utilisation », puis reviens ici.',
+    'Ouvrir le réglage','A.askUsage()');
+}
+function loading(t){ return `<div class="card center"><div class="spin"></div><b>${t}</b></div>` }
+
+function renderApps(){
+  $('dock').innerHTML='';
+  const g=usageGate(); if(g){ $('main').innerHTML=g; return }
+  if(S.appsLoading||!S.apps){ $('main').innerHTML=loading('Chargement des applis…'); return }
+  const yr=Date.now()-60*864e5;
+  let list=S.apps.filter(a=>S.showSys||!a.sys);
+  if(S.appSort==='size') list.sort((a,b)=>b.total-a.total);
+  else if(S.appSort==='unused') list=list.filter(a=>a.last<yr).sort((a,b)=>(a.last-b.last)||(b.total-a.total));
+  else list.sort((a,b)=>a.name.localeCompare(b.name,'fr'));
+  const total=list.reduce((s,a)=>s+a.total,0);
+  let h=`<div class="seg">
+      <button class="${S.appSort==='size'?'on':''}" onclick="S.appSort='size';render()">Plus lourdes</button>
+      <button class="${S.appSort==='unused'?'on':''}" onclick="S.appSort='unused';render()">Inutilisées</button>
+      <button class="${S.appSort==='name'?'on':''}" onclick="S.appSort='name';render()">A → Z</button></div>
+    <label class="switch"><input type="checkbox" ${S.showSys?'checked':''} onchange="S.showSys=this.checked;render()"> Afficher les applis système</label>
+    <div class="card">
+    <div class="row"><div class="grow"><b>${list.length} appli${list.length>1?'s':''}</b>
+    <div class="mute">${S.appSort==='unused'?'Pas ouvertes depuis plus de 2 mois':'Taille totale (appli + données)'}</div></div>
+    <div class="size">${fmt(total)}</div></div>`;
+  if(!list.length) h+=`<p class="mute center">Aucune appli ici 👍</p>`;
+  list.forEach(a=>{
+    const idle=a.last<yr;
+    h+=`<div class="app"><img src="${a.icon}" alt="">
+      <div class="grow"><div class="name">${esc(a.name)}${idle?'<span class="tag">inutilisée</span>':''}</div>
+      <div class="path">${fmt(a.total)} · cache ${fmt(a.cache)} · ouverte ${ago(a.last)}</div></div>
+      <button class="btn light small" onclick="appMenu('${esc(a.pkg)}')">⋯</button></div>`;
+  });
+  h+=`</div><p class="center"><button class="btn light small" onclick="loadApps()">Actualiser</button></p>`;
+  $('main').innerHTML=h;
+}
+function appMenu(pkg){
+  const a=S.apps.find(x=>x.pkg===pkg);
+  $('sheet').innerHTML=`<div class="row" style="margin-bottom:14px"><img src="${a.icon}" style="width:48px;height:48px;border-radius:12px">
+    <div class="grow"><h3 style="margin:0">${esc(a.name)}</h3><div class="mute">${esc(a.pkg)}</div></div></div>
+    <p class="mute">Appli ${fmt(a.app)} · données ${fmt(a.data-a.cache)} · cache ${fmt(a.cache)}<br>Dernière ouverture : ${ago(a.last)}</p>
+    <button class="btn" style="margin-top:6px" onclick="closeSheet();A.openApp('${esc(a.pkg)}')">Ouvrir les infos de l’appli</button>
+    ${a.sys?`<p class="mute" style="margin-top:10px">Appli système : elle ne peut pas être désinstallée, mais tu peux la désactiver depuis ses infos.</p>`
+      :`<button class="btn danger" style="margin-top:10px" onclick="closeSheet();S.apps=null;A.uninstall('${esc(a.pkg)}')">Désinstaller</button>`}`;
+  $('ov').classList.remove('hidden');
+}
+
+/* ---------- Onglet Cache ---------- */
+function renderCache(){
+  $('dock').innerHTML='';
+  const g=usageGate(); if(g){ $('main').innerHTML=g; return }
+  if(S.appsLoading||!S.apps){ $('main').innerHTML=loading('Calcul du cache des applis…'); return }
+  const list=S.apps.filter(a=>a.cache>0).sort((a,b)=>b.cache-a.cache);
+  if(!S.cacheSel) S.cacheSel=new Set(list.filter(a=>a.cache>=1048576).map(a=>a.pkg)); // + d'1 Mo cochées d'office
+  const total=list.reduce((s,a)=>s+a.cache,0);
+  const selT=list.filter(a=>S.cacheSel.has(a.pkg)).reduce((s,a)=>s+a.cache,0);
+  let h=`<div class="card"><div class="mute">Cache total des applis (navigateurs compris)</div>
+    <div class="big">${fmt(total)}</div>
+    <p class="mute" style="margin:6px 0 0">Le cache, ce sont des copies temporaires (images, pages web…) que les applis recréent au besoin. Le vider ne supprime ni tes comptes ni tes données.</p></div>`;
+  if(!S.perms.access){
+    h+=`<div class="card"><b>Activer le nettoyage automatique</b>
+      <p class="mute" style="margin:6px 0 4px">Android ne laisse aucune appli vider le cache des autres directement. Coup de Balai peut le faire à ta place en appuyant sur « Vider le cache » dans les Paramètres, appli par appli. Il faut l’autoriser une fois :</p>
+      <ol class="steps mute">
+        <li><b>Paramètres restreints</b> (appli installée hors Play Store) : ouvre les infos de Coup de Balai, touche <b>⋮</b> en haut à droite › <b>Autoriser les paramètres restreints</b>.<br>
+          <button class="btn light small" style="margin-top:6px" onclick="A.openApp(S.perms.pkg)">Ouvrir les infos de Coup de Balai</button></li>
+        <li><b>Accessibilité</b> › <b>Applis téléchargées</b> › <b>Coup de Balai – vidage du cache</b> › activer.<br>
+          <button class="btn light small" style="margin-top:6px" onclick="A.askAccess()">Ouvrir l’accessibilité</button></li>
+      </ol>
+      <p class="mute" style="margin:0">Sans ça, tu peux quand même vider chaque appli à la main avec le bouton « Vider ».</p></div>`;
+  }
+  h+=`<div class="card"><div class="row"><div class="grow"><b>${list.length} applis avec du cache</b></div>
+      <button class="btn light small" onclick="cacheAll()">${S.cacheSel.size===list.length?'Tout décocher':'Tout cocher'}</button></div>`;
+  list.forEach(a=>{
+    const on=S.cacheSel.has(a.pkg);
+    h+=`<div class="app" onclick="cacheToggle('${esc(a.pkg)}')"><div class="chk ${on?'on':''}"></div><img src="${a.icon}" alt="">
+      <div class="grow"><div class="name">${esc(a.name)}</div><div class="path">${fmt(a.cache)}</div></div>
+      <button class="btn light small" onclick="event.stopPropagation();A.openApp('${esc(a.pkg)}')">Vider</button></div>`;
+  });
+  h+=`</div><p class="center"><button class="btn light small" onclick="loadApps()">Actualiser</button></p>`;
+  $('main').innerHTML=h;
+  if(S.cacheSel.size){
+    $('dock').innerHTML=`<button class="btn" ${S.perms.access?'':'disabled'} onclick="startClean()">Vider le cache de ${S.cacheSel.size} appli${S.cacheSel.size>1?'s':''} · ${fmt(selT)}</button>`;
+  }
+}
+function cacheToggle(p){ S.cacheSel.has(p)?S.cacheSel.delete(p):S.cacheSel.add(p); const y=scrollY; renderCache(); scrollTo(0,y) }
+function cacheAll(){
+  const list=S.apps.filter(a=>a.cache>0);
+  if(S.cacheSel.size===list.length) S.cacheSel.clear(); else list.forEach(a=>S.cacheSel.add(a.pkg));
+  const y=scrollY; renderCache(); scrollTo(0,y);
+}
+function startClean(){
+  $('sheet').innerHTML=`<h3>Nettoyage automatique</h3>
+    <p class="mute">Coup de Balai va ouvrir la page de chaque appli et appuyer sur « Vider le cache ». <b>Ne touche pas l’écran</b> pendant ce temps (environ 2 secondes par appli). Pour arrêter, reviens simplement dans Coup de Balai.</p>
+    <div class="row" style="margin-top:16px"><button class="btn light" onclick="closeSheet()">Annuler</button>
+    <button class="btn" onclick="closeSheet();goClean()">C’est parti</button></div>`;
+  $('ov').classList.remove('hidden');
+}
+function goClean(){
+  const ok=A.clearCaches(JSON.stringify([...S.cacheSel]));
+  if(!ok){ toast('Le service n’est pas actif : vérifie l’accessibilité'); perms(); render() }
+}
+function onCacheDone(n,total){
+  toast(`Cache vidé pour ${n} appli${n>1?'s':''} sur ${total} ✨`);
+  S.cacheSel=null; loadApps();
+}
+
+render();
+</script>
+</body>
+</html>
