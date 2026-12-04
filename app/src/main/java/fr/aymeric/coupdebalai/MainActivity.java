@@ -89,6 +89,14 @@ public class MainActivity extends Activity {
 
     static String q(String s) { return JSONObject.quote(s); }
 
+    /** La version « légère » n'embarque pas le service d'accessibilité. */
+    boolean hasService() {
+        try {
+            getPackageManager().getServiceInfo(new android.content.ComponentName(this, CacheService.class), 0);
+            return true;
+        } catch (Exception e) { return false; }
+    }
+
     boolean hasStorage() { return Environment.isExternalStorageManager(); }
 
     boolean hasUsage() {
@@ -110,6 +118,7 @@ public class MainActivity extends Activity {
                 o.put("storage", hasStorage());
                 o.put("usage", hasUsage());
                 o.put("access", CacheService.isEnabled(MainActivity.this));
+                o.put("auto", hasService());
                 o.put("pkg", getPackageName());
                 return o.toString();
             } catch (Exception e) { return "{}"; }

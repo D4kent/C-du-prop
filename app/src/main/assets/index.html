@@ -427,7 +427,10 @@ function renderCache(){
   let h=`<div class="card"><div class="mute">Cache total des applis (navigateurs compris)</div>
     <div class="big">${fmt(total)}</div>
     <p class="mute" style="margin:6px 0 0">Le cache, ce sont des copies temporaires (images, pages web…) que les applis recréent au besoin. Le vider ne supprime ni tes comptes ni tes données.</p></div>`;
-  if(!S.perms.access){
+  if(S.perms.auto===false){
+    h+=`<div class="card"><b>Version légère</b>
+      <p class="mute" style="margin:6px 0 0">Cette version n’a pas le nettoyage automatique. Touche « Vider » sur une appli : sa page s’ouvre, puis <b>Stockage et cache</b> › <b>Vider le cache</b>, et reviens avec le bouton retour.</p></div>`;
+  } else if(!S.perms.access){
     h+=`<div class="card"><b>Activer le nettoyage automatique</b>
       <p class="mute" style="margin:6px 0 4px">Android ne laisse aucune appli vider le cache des autres directement. Coup de Balai peut le faire à ta place en appuyant sur « Vider le cache » dans les Paramètres, appli par appli. Il faut l’autoriser une fois :</p>
       <ol class="steps mute">
@@ -448,7 +451,7 @@ function renderCache(){
   });
   h+=`</div><p class="center"><button class="btn light small" onclick="loadApps()">Actualiser</button></p>`;
   $('main').innerHTML=h;
-  if(S.cacheSel.size){
+  if(S.cacheSel.size && S.perms.auto!==false){
     $('dock').innerHTML=`<button class="btn" ${S.perms.access?'':'disabled'} onclick="startClean()">Vider le cache de ${S.cacheSel.size} appli${S.cacheSel.size>1?'s':''} · ${fmt(selT)}</button>`;
   }
 }

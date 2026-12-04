@@ -15,11 +15,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
       - run: gradle assembleDebug --no-daemon
-      - run: cp app/build/outputs/apk/debug/app-debug.apk CoupDeBalai.apk
+      - run: cp app/build/outputs/apk/complet/debug/app-complet-debug.apk CoupDeBalai.apk && cp app/build/outputs/apk/leger/debug/app-leger-debug.apk CoupDeBalai-leger.apk
       - uses: actions/upload-artifact@v4
-        with: { name: CoupDeBalai, path: CoupDeBalai.apk }
+        with: { name: CoupDeBalai, path: "*.apk" }
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: Coup de Balai ${{ github.run_number }}
-          files: CoupDeBalai.apk
+          files: |
+            CoupDeBalai.apk
+            CoupDeBalai-leger.apk
