@@ -370,7 +370,10 @@ function usageGate(){
   if(S.perms.usage) return '';
   return permCard('Autorise l’accès aux statistiques',
     'Pour connaître la taille de chaque appli, son cache et la dernière fois que tu l’as ouverte, active Coup de Balai dans « Accès aux données d’utilisation », puis reviens ici.',
-    'Ouvrir le réglage','A.askUsage()');
+    'Ouvrir le réglage','A.askUsage()')
+    .replace('</div>$','')+`<div class="card"><b>Interrupteur grisé ?</b>
+    <p class="mute" style="margin:6px 0 10px">« Contrôlé par les paramètres restreints » : ouvre les infos de Coup de Balai, touche <b>⋮</b> en haut à droite › <b>Autoriser les paramètres restreints</b>, puis réessaie.</p>
+    <button class="btn light" onclick="A.openApp(S.perms.pkg)">Ouvrir les infos de Coup de Balai</button></div>`;
 }
 function loading(t){ return `<div class="card center"><div class="spin"></div><b>${t}</b></div>` }
 
