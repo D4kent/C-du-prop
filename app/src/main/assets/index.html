@@ -203,7 +203,7 @@ function checks(s){
   add(st.timeout<=60000,8,'Mise en veille de l’écran',st.timeout<60000?Math.round(st.timeout/1000)+' s':Math.round(st.timeout/60000)+' min','30 s ou 1 min suffisent.','Régler',"A.openSetting('android.settings.DISPLAY_SETTINGS')");
   add(st.dark,8,'Thème sombre',st.dark?'Activé':'Désactivé','Sur l’écran OLED du Pixel, le noir ne consomme presque rien.','Régler',"A.openSetting('android.settings.DISPLAY_SETTINGS')");
   add(st.anim<=0.5&&st.winAnim<=0.5,6,'Vitesse des animations',st.anim<=0.5?'Rapide (×'+st.anim+')':'Normale (×'+st.anim+')','À ×0,5 le téléphone paraît deux fois plus vif.',
-      S.shz==='ok'?'Accélérer':'Régler', S.shz==='ok'?"setAnim(0.5)":"A.openSetting('android.settings.APPLICATION_DEVELOPMENT_SETTINGS')");
+      S.shz==='ok'?'Accélérer':'Régler', S.shz==='ok'?"setAnim(0.5)":"openDev()");
   const freeP=pct(s.diskFree,s.diskTotal);
   add(freeP>=10,15,'Espace libre',freeP+' % libre','Sous 10 %, le téléphone ralentit.','Nettoyer',"tab('files')");
   const ramP=pct(r.avail,r.total);
@@ -300,6 +300,16 @@ function renderOpt(){
   $('main').innerHTML=h;
 }
 
+// Ouvre les Options pour les développeurs, ou explique comment les activer si elles sont cachées
+function openDev(){
+  if((S.sys.set||{}).dev){ A.openSetting('android.settings.APPLICATION_DEVELOPMENT_SETTINGS'); return }
+  $('sheet').innerHTML=`<h3>Active d’abord les options pour les développeurs</h3>
+    <ol class="steps mute"><li>Ouvre <b>À propos du téléphone</b> (bouton ci-dessous).</li>
+    <li>Descends tout en bas et touche <b>7 fois « Numéro de build »</b>, puis entre ton code.</li>
+    <li>Reviens ici : le bouton t’emmènera directement aux bons réglages.</li></ol>
+    <button class="btn" onclick="closeSheet();A.openSetting('android.settings.DEVICE_INFO_SETTINGS')">Ouvrir « À propos du téléphone »</button>`;
+  $('ov').classList.remove('hidden');
+}
 function freeRam(){
   if(S.shz==='ok'){
     const before=(sys().ram||{}).avail||0;
@@ -371,7 +381,7 @@ function animMenu(){
 function setAnim(v){
   sh(`settings put global window_animation_scale ${v}; settings put global transition_animation_scale ${v}; settings put global animator_duration_scale ${v}`)
     .then(()=>{ toast('Animations réglées sur ×'+v); render() })
-    .catch(e=>{ if(S.shz!=='ok') A.openSetting('android.settings.APPLICATION_DEVELOPMENT_SETTINGS'); else toast('Erreur : '+e) });
+    .catch(e=>{ if(S.shz!=='ok') openDev(); else toast('Erreur : '+e) });
 }
 function grantAll(){
   const p=S.perms.pkg; if(!OK_PKG.test(p)) return;

@@ -74,6 +74,8 @@ class SystemInfo {
             set.put("location", lm.isLocationEnabled());
             set.put("anim", Settings.Global.getFloat(c.getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f));
             set.put("winAnim", Settings.Global.getFloat(c.getContentResolver(), Settings.Global.WINDOW_ANIMATION_SCALE, 1f));
+            // Options pour les développeurs activées ? (nécessaires pour les animations et Shizuku)
+            set.put("dev", Settings.Global.getInt(c.getContentResolver(), Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1);
             o.put("set", set);
         } catch (Exception e) {
             try { o.put("error", e.toString()); } catch (Exception ignored) {}
