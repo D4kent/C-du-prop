@@ -31,6 +31,8 @@ jobs:
               echo "KEYSTORE_PATH=$RUNNER_TEMP/balai.jks" >> $GITHUB_ENV
               echo "KEYSTORE_PASS=$KP" >> $GITHUB_ENV
             else
+              # Diagnostic sans rien révéler : tailles et début d'empreinte seulement
+              echo "diag: b64=$(printf %s "$KS" | tr -cd 'A-Za-z0-9+/=' | wc -c) fichier=$(stat -c %s $RUNNER_TEMP/balai.jks 2>/dev/null) sha=$(sha256sum $RUNNER_TEMP/balai.jks | cut -c1-12) mdp=$(printf %s "$KP" | wc -c)"
               echo "::warning::Clé fixe illisible (secret mal collé ?) : signature aléatoire"
             fi
           fi
