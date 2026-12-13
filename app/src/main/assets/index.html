@@ -675,23 +675,18 @@ function renderCache(){
   if(!S.cacheSel) S.cacheSel=new Set(list.filter(a=>a.cache>=1048576).map(a=>a.pkg)); // + d'1 Mo cochées d'office
   const total=list.reduce((s,a)=>s+a.cache,0);
   const selT=list.filter(a=>S.cacheSel.has(a.pkg)).reduce((s,a)=>s+a.cache,0);
+  const bg=S.shz==='ok';   // Shizuku connecté = vidage silencieux en arrière-plan
   let h=`<div class="card"><div class="mute">Cache total des applis (navigateurs compris)</div>
     <div class="big">${fmt(total)}</div>
     <p class="mute" style="margin:6px 0 0">Le cache, ce sont des copies temporaires (images, pages web…) que les applis recréent au besoin. Le vider ne supprime ni tes comptes ni tes données.</p>
-    ${S.shz==='ok'?`<button class="btn" style="margin-top:12px" onclick="trimCaches()">⚡ Tout vider d’un coup (mode avancé)</button>`:''}</div>`;
-  if(S.perms.auto===false){
-    h+=`<div class="card"><b>Version légère</b>
-      <p class="mute" style="margin:6px 0 0">Cette version n’a pas le nettoyage automatique. Touche « Vider » sur une appli : sa page s’ouvre, puis <b>Stockage et cache</b> › <b>Vider le cache</b>, et reviens avec le bouton retour.</p></div>`;
-  } else if(!S.perms.access){
-    h+=`<div class="card"><b>Activer le nettoyage automatique</b>
-      <p class="mute" style="margin:6px 0 4px">Android ne laisse aucune appli vider le cache des autres directement. Coup de Balai peut le faire à ta place en appuyant sur « Vider le cache » dans les Paramètres, appli par appli. Il faut l’autoriser une fois :</p>
-      <ol class="steps mute">
-        <li><b>Paramètres restreints</b> (appli installée hors Play Store) : ouvre les infos de Coup de Balai, touche <b>⋮</b> en haut à droite › <b>Autoriser les paramètres restreints</b>.<br>
-          <button class="btn light small" style="margin-top:6px" onclick="A.openApp(S.perms.pkg)">Ouvrir les infos de Coup de Balai</button></li>
-        <li><b>Accessibilité</b> › <b>Applis téléchargées</b> › <b>Coup de Balai – vidage du cache</b> › activer.<br>
-          <button class="btn light small" style="margin-top:6px" onclick="A.askAccess()">Ouvrir l’accessibilité</button></li>
-      </ol>
-      <p class="mute" style="margin:0">Sans ça, tu peux quand même vider chaque appli à la main avec le bouton « Vider ».</p></div>`;
+    ${bg?`<p style="margin:10px 0 0"><span class="pill">✓ Vidage en arrière-plan actif</span></p>`:''}</div>`;
+  if(S.cleaning){
+    h+=`<div class="card center"><div class="spin"></div><b>Vidage en arrière-plan…</b><p class="mute">${esc(S.cleaning)}</p></div>`;
+  } else if(!bg){
+    h+=`<div class="card"><b>Vider sans ouvrir les Paramètres</b>
+      <p class="mute" style="margin:6px 0 12px">Android interdit à une appli normale de vider le cache des autres. Pour le faire en arrière-plan, sans rien afficher, Coup de Balai a besoin de <b>Shizuku</b> (gratuit, sans root). Les étapes sont dans l’onglet Optimiser › Mode avancé.</p>
+      <button class="btn" onclick="tab('opt');setTimeout(()=>{const e=[...document.querySelectorAll('h2')].find(x=>x.textContent.includes('Mode avancé'));e&&e.scrollIntoView()},100)">Configurer Shizuku</button>
+      ${S.perms.auto!==false&&S.perms.access?`<p class="mute center" style="margin:12px 0 0"><a style="color:#5E6F69" onclick="startClean()">Méthode lente (ouvre les Paramètres de chaque appli)</a></p>`:''}</div>`;
   }
   h+=`<div class="card"><div class="row"><div class="grow"><b>${list.length} applis avec du cache</b></div>
       <button class="btn light small" onclick="cacheAll()">${S.cacheSel.size===list.length?'Tout décocher':'Tout cocher'}</button></div>`;
@@ -699,13 +694,33 @@ function renderCache(){
     const on=S.cacheSel.has(a.pkg);
     h+=`<div class="app" onclick="cacheToggle('${esc(a.pkg)}')"><div class="chk ${on?'on':''}"></div><img src="${a.icon}" alt="">
       <div class="grow"><div class="name">${esc(a.name)}</div><div class="path">${fmt(a.cache)}</div></div>
-      <button class="btn light small" onclick="event.stopPropagation();A.openApp('${esc(a.pkg)}')">Vider</button></div>`;
+      <button class="btn light small" onclick="event.stopPropagation();${bg?`bgClean(['${esc(a.pkg)}'])`:`A.openApp('${esc(a.pkg)}')`}">Vider</button></div>`;
   });
   h+=`</div><p class="center"><button class="btn light small" onclick="loadApps()">Actualiser</button></p>`;
   $('main').innerHTML=h;
-  if(S.cacheSel.size && S.perms.auto!==false){
-    $('dock').innerHTML=`<button class="btn" ${S.perms.access?'':'disabled'} onclick="startClean()">Vider le cache de ${S.cacheSel.size} appli${S.cacheSel.size>1?'s':''} · ${fmt(selT)}</button>`;
+  if(bg && !S.cleaning){
+    $('dock').innerHTML = S.cacheSel.size
+      ? `<button class="btn" onclick="bgClean([...S.cacheSel])">Vider le cache de ${S.cacheSel.size} appli${S.cacheSel.size>1?'s':''} · ${fmt(selT)}</button>`
+      : `<button class="btn" onclick="trimCaches()">Vider le cache de toutes les applis</button>`;
   }
+}
+/**
+ * Vidage silencieux via Shizuku : « pm clear --cache-only » vide le cache d'une seule appli
+ * (Android 14+). Si la commande n'existe pas, on vide tous les caches avec « pm trim-caches ».
+ */
+function bgClean(pkgs){
+  pkgs=pkgs.filter(p=>OK_PKG.test(p)); if(!pkgs.length) return;
+  const before=sys().diskFree||0;
+  S.cleaning=pkgs.length+' appli'+(pkgs.length>1?'s':'')+' — tu peux continuer à utiliser ton téléphone'; render();
+  const cmd='for p in '+pkgs.join(' ')+'; do pm clear --cache-only $p >/dev/null 2>&1 || echo KO; done';
+  sh(cmd).then(out=>{
+    const ko=(out.match(/KO/g)||[]).length;
+    return ko===pkgs.length ? sh('pm trim-caches 999G') : out;
+  }).then(()=>{
+    const gained=(sys().diskFree||0)-before;
+    S.cleaning=null; S.cacheSel=null;
+    toast(gained>0?fmt(gained)+' libérés ✨':'Cache vidé ✨'); loadApps();
+  }).catch(e=>{ S.cleaning=null; render(); toast('Erreur : '+e) });
 }
 function cacheToggle(p){ S.cacheSel.has(p)?S.cacheSel.delete(p):S.cacheSel.add(p); const y=scrollY; renderCache(); scrollTo(0,y) }
 function cacheAll(){
