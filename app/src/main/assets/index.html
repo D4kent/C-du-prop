@@ -174,15 +174,17 @@ function tab(t){
   S.tab=t;
   ['opt','tw','files','apps','cache'].forEach(x=>$('t-'+x).classList.toggle('on',x===t));
   if(t!=='files' && t!=='tw' && !S.apps && !S.appsLoading && perms().usage) loadApps();
-  render(); window.scrollTo(0,0);
+  S.resetScroll=true; render(); window.scrollTo(0,0); saveUi();
 }
 function render(){
+  const keepY=window.scrollY;
   perms(); try{ S.shz=A.shizuku() }catch(e){}
   if(S.tab==='opt') renderOpt();
   else if(S.tab==='tw') renderTweaks();
   else if(S.tab==='files') renderFiles();
   else if(S.tab==='apps') renderApps();
   else renderCache();
+  if(!S.resetScroll) window.scrollTo(0,keepY); S.resetScroll=false;
 }
 // Appelé par Java quand on revient dans l'appli (après avoir donné une autorisation par ex.)
 function onResumeApp(){
@@ -601,6 +603,7 @@ function renderTweaks(){
     return;
   }
   if(!S.tw.loaded){ if(!S.tw.loading) loadTweaks(); $('main').innerHTML=loading('Lecture des réglages…'); return }
+  if(S.restoreY!=null){ const y=S.restoreY; S.restoreY=null; setTimeout(()=>window.scrollTo(0,y),30) }
   let h=`<div class="card"><div class="row"><div class="grow"><b>Personnalisation</b>
     <div class="mute">${A.canWriteSecure()?'Droit permanent accordé ✅':'Via Shizuku'}${S.shz==='ok'?' · Shizuku actif':''}</div></div>
     <button class="btn light small" onclick="restoreAll()">Tout restaurer</button></div>
@@ -1021,7 +1024,14 @@ function onCacheDone(n,total){
   S.cacheSel=null; loadApps();
 }
 
-tab('opt');
+// Quand Android redémarre l'écran (changement de couleur, police, forme d'icônes…),
+// la page est rechargée : on retient l'onglet et la position pour y revenir.
+function saveUi(){ try{ localStorage.setItem('ui',JSON.stringify({tab:S.tab,y:window.scrollY,t:Date.now()})) }catch(e){} }
+let saveT; window.addEventListener('scroll',()=>{ clearTimeout(saveT); saveT=setTimeout(saveUi,200) });
+let UI0=null; try{ UI0=JSON.parse(localStorage.getItem('ui')) }catch(e){}
+const restore = UI0 && Date.now()-UI0.t < 120000;   // seulement si l'appli vient de redémarrer (moins de 2 min)
+tab(restore ? UI0.tab : 'opt');
+if(restore){ S.restoreY=UI0.y; setTimeout(()=>{ window.scrollTo(0,UI0.y) },50); setTimeout(()=>{ S.restoreY=null },4000) }
 setInterval(()=>{ if(S.tab==='opt' && $('ov').classList.contains('hidden')) refreshBattery() },3000);
 </script>
 </body>
