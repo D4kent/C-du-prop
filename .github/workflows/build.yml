@@ -18,7 +18,9 @@ jobs:
         with: { gradle-version: '8.9' }
       # Clé de signature fixe, si le secret KEYSTORE_B64 existe dans le dépôt
       - name: Clé de signature
-        env: { KS: "${{ secrets.KEYSTORE_B64 }}", KP: "${{ secrets.KEYSTORE_PASS }}" }
+        env:
+          KS: ${{ secrets.KEYSTORE_B64 }}
+          KP: ${{ secrets.KEYSTORE_PASS }}
         run: |
           if [ -n "$KS" ]; then
             echo "$KS" | base64 -d > $RUNNER_TEMP/balai.jks
@@ -31,7 +33,9 @@ jobs:
           cp app/build/outputs/apk/complet/debug/app-complet-debug.apk CoupDeBalai-v$V.apk
           cp app/build/outputs/apk/leger/debug/app-leger-debug.apk CoupDeBalai-leger-v$V.apk
       - uses: actions/upload-artifact@v4
-        with: { name: CoupDeBalai-v${{ env.V }}, path: "*.apk" }
+        with:
+          name: CoupDeBalai-v${{ env.V }}
+          path: "*.apk"
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.V }}
