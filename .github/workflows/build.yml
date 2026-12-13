@@ -30,8 +30,7 @@ jobs:
       - run: gradle assembleDebug --no-daemon
       # Le numéro de version est dans le nom du fichier
       - run: |
-          cp app/build/outputs/apk/complet/debug/app-complet-debug.apk CoupDeBalai-v$V.apk
-          cp app/build/outputs/apk/leger/debug/app-leger-debug.apk CoupDeBalai-leger-v$V.apk
+          cp app/build/outputs/apk/debug/app-debug.apk CoupDeBalai-v$V.apk
       - uses: actions/upload-artifact@v4
         with:
           name: CoupDeBalai-v${{ env.V }}
@@ -40,6 +39,4 @@ jobs:
         with:
           tag_name: v${{ env.V }}
           name: Coup de Balai ${{ env.V }}
-          files: |
-            CoupDeBalai-v${{ env.V }}.apk
-            CoupDeBalai-leger-v${{ env.V }}.apk
+          files: CoupDeBalai-v${{ env.V }}.apk

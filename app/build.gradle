@@ -25,13 +25,6 @@ android {
         debug { if (System.getenv('KEYSTORE_PATH')) signingConfig signingConfigs.fixe }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-    // Deux versions de l'appli à partir du même code :
-    // « complet » avec le vidage automatique du cache, « leger » sans le service d'accessibilité.
-    flavorDimensions 'version'
-    productFlavors {
-        complet { dimension 'version' }
-        leger { dimension 'version'; applicationIdSuffix '.leger'; versionNameSuffix '-leger' }
-    }
     lint { abortOnError false; checkReleaseBuilds false }
 }
 

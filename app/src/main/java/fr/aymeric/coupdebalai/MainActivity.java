@@ -111,13 +111,8 @@ public class MainActivity extends Activity {
 
     static String q(String s) { return JSONObject.quote(s); }
 
-    /** La version « légère » n'embarque pas le service d'accessibilité. */
-    boolean hasService() {
-        try {
-            getPackageManager().getServiceInfo(new android.content.ComponentName(this, CacheService.class), 0);
-            return true;
-        } catch (Exception e) { return false; }
-    }
+    /** Le vidage du cache passe maintenant par Shizuku, plus de service d'accessibilité. */
+    boolean hasService() { return false; }
 
     boolean hasStorage() { return Environment.isExternalStorageManager(); }
 
@@ -139,7 +134,7 @@ public class MainActivity extends Activity {
                 JSONObject o = new JSONObject();
                 o.put("storage", hasStorage());
                 o.put("usage", hasUsage());
-                o.put("access", CacheService.isEnabled(MainActivity.this));
+                o.put("access", false);
                 o.put("auto", hasService());
                 o.put("pkg", getPackageName());
                 return o.toString();
@@ -259,16 +254,6 @@ public class MainActivity extends Activity {
             open(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg)));
         }
 
-        /** Lance le vidage automatique du cache des applis reçues (tableau JSON de noms de paquets). */
-        @JavascriptInterface
-        public boolean clearCaches(String json) {
-            try {
-                JSONArray a = new JSONArray(json);
-                ArrayList<String> list = new ArrayList<>();
-                for (int i = 0; i < a.length(); i++) list.add(a.getString(i));
-                return CacheService.start(list);
-            } catch (Exception e) { return false; }
-        }
         // ================= Optimiser =================
 
         /** Batterie, mémoire, chauffe, stockage, réglages : appelé souvent, c'est rapide. */

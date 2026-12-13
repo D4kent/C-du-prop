@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Version légère : on retire le service d'accessibilité du manifeste final -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
-    <application>
-        <service android:name=".CacheService" tools:node="remove"/>
-    </application>
-</manifest>
