@@ -23,9 +23,16 @@ jobs:
           KP: ${{ secrets.KEYSTORE_PASS }}
         run: |
           if [ -n "$KS" ]; then
-            echo "$KS" | base64 -d > $RUNNER_TEMP/balai.jks
-            echo "KEYSTORE_PATH=$RUNNER_TEMP/balai.jks" >> $GITHUB_ENV
-            echo "KEYSTORE_PASS=$KP" >> $GITHUB_ENV
+            # On ne garde que les caractères base64 (le collage sur téléphone ajoute parfois espaces et retours à la ligne)
+            KP=$(printf %s "$KP" | tr -d ' \r\n\t')
+            if printf %s "$KS" | tr -cd 'A-Za-z0-9+/=' | base64 -d > $RUNNER_TEMP/balai.jks 2>/dev/null \
+               && keytool -list -keystore $RUNNER_TEMP/balai.jks -storepass "$KP" >/dev/null 2>&1; then
+              echo "Clé fixe OK"
+              echo "KEYSTORE_PATH=$RUNNER_TEMP/balai.jks" >> $GITHUB_ENV
+              echo "KEYSTORE_PASS=$KP" >> $GITHUB_ENV
+            else
+              echo "::warning::Clé fixe illisible (secret mal collé ?) : signature aléatoire"
+            fi
           fi
       - run: gradle assembleDebug --no-daemon
       # Le numéro de version est dans le nom du fichier
