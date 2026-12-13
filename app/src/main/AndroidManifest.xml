@@ -13,6 +13,11 @@
     <!-- Tweaks : modifier les réglages système. Accordées une fois via Shizuku (pm grant / appops). -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"/>
     <uses-permission android:name="android.permission.WRITE_SETTINGS"/>
+    <!-- Exclusivités : vitesse internet (service + notification), couleur auto relancée au démarrage -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
 
     <application android:label="Coup de Balai" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/AppTheme" android:allowBackup="false">
@@ -23,6 +28,34 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Vitesse internet dans la barre d'état -->
+        <service android:name=".SpeedService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Indicateur de vitesse réseau dans la barre d'état"/>
+        </service>
+        <!-- Couleur automatique (alarme + démarrage du téléphone) -->
+        <receiver android:name=".AutoColor" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
+        <!-- Tuiles des Réglages rapides -->
+        <service android:name=".Tiles$Cafeine" android:exported="true" android:label="Caféine" android:icon="@drawable/ic_t_cafe"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+        </service>
+        <service android:name=".Tiles$AntiPub" android:exported="true" android:label="Anti-pub" android:icon="@drawable/ic_t_shield"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+        </service>
+        <service android:name=".Tiles$NoirBlanc" android:exported="true" android:label="Noir &amp; blanc" android:icon="@drawable/ic_t_bw"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+        </service>
+        <service android:name=".Tiles$Anims" android:exported="true" android:label="Animations rapides" android:icon="@drawable/ic_t_anim"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+        </service>
         <!-- Point de contact avec Shizuku (mode avancé) -->
         <provider android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

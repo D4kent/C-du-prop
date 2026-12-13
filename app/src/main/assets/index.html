@@ -451,6 +451,9 @@ const TW=[
  {sec:'Affichage',id:'aod',title:'Écran toujours allumé',desc:'Heure et notifications sur l’écran verrouillé.',ns:'secure',key:'doze_always_on',def:'0',toggle:['1','0']},
  {sec:'Affichage',id:'rot',title:'Rotation automatique',ns:'system',key:'accelerometer_rotation',def:'0',toggle:['1','0']},
  {sec:'Couleurs',id:'theme',type:'theme'},
+ {sec:'Couleurs',id:'gray',title:'Écran en noir & blanc',desc:'Tout l’écran en niveaux de gris.',ns:'secure',key:'accessibility_display_daltonizer_enabled',type:'gray'},
+ {sec:'Visuel avancé',id:'visual',type:'visual'},
+ {sec:'Exclusivités Coup de Balai',id:'exclu',type:'exclu'},
  {sec:'Barre d’état',id:'batpct',title:'Pourcentage de batterie',ns:'system',key:'status_bar_show_battery_percent',def:'0',toggle:['1','0']},
  {sec:'Barre d’état',id:'secs',title:'Secondes dans l’horloge',ns:'secure',key:'clock_seconds',def:'0',toggle:['1','0']},
  {sec:'Barre d’état',id:'icons',title:'Icônes masquées',desc:'Coche les icônes à cacher en haut de l’écran.',ns:'secure',key:'icon_blacklist',type:'icons'},
@@ -476,7 +479,7 @@ function q1(v){ return "'"+String(v).replace(/'/g,'')+"'" }      // met une vale
 function loadTweaks(){
   S.tw.loading=true;
   const keys=[]; TW.forEach(t=>{ if(t.key) keys.push([t.ns,t.key]) });
-  keys.push(['global','private_dns_mode'],['global','private_dns_specifier'],['secure',THEME_KEY],
+  keys.push(['secure','accessibility_display_daltonizer'],['global','private_dns_mode'],['global','private_dns_specifier'],['secure',THEME_KEY],
             ['global','animator_duration_scale'],['system','peak_refresh_rate']);
   const v={};
   keys.forEach(([ns,k])=>{ const x=A.getSetting(ns,k); if(x!=='__err__') v[ns+'/'+k]=x });
@@ -484,8 +487,10 @@ function loadTweaks(){
   if(S.shz!=='ok'){ S.tw.vals=v; S.tw.loaded=true; S.tw.loading=false; render(); return }
   const missing=keys.filter(([ns,k])=>!(ns+'/'+k in v));
   const script=missing.map(([ns,k])=>`echo "${ns}/${k}=$(settings get ${ns} ${k})"`).join(';')
-    +(missing.length?';':'')+`echo "density=$(wm density | tr '\\n' ' ')"; echo "nav=$(cmd overlay list | grep -E 'navbar\\.(gestural|threebutton|twobutton)$' | grep -F '[x]' | head -1)"`;
+    +(missing.length?';':'')+`echo "density=$(wm density | tr '\\n' ' ')"; echo "@@OVL"; cmd overlay list; echo "@@END"; echo "nav=$(cmd overlay list | grep -E 'navbar\\.(gestural|threebutton|twobutton)$' | grep -F '[x]' | head -1)"`;
   sh(script).then(out=>{
+    const a=out.indexOf('@@OVL'), b=out.indexOf('@@END');
+    if(a>=0&&b>a){ S.tw.ovl=parseOverlays(out.slice(a+5,b)); out=out.slice(0,a)+out.slice(b+5) }
     out.split('\n').forEach(l=>{ const i=l.indexOf('='); if(i>0){ const k=l.slice(0,i), x=l.slice(i+1).trim(); v[k]=(x==='null'?null:x) } });
     S.tw.vals=v; S.tw.loaded=true; S.tw.loading=false; render();
   }).catch(()=>{ S.tw.vals=v; S.tw.loaded=true; S.tw.loading=false; render() });
@@ -526,7 +531,9 @@ function toggleIcon(name){
 function setTheme(color,style){
   let cur={}; try{ cur=JSON.parse(val('secure',THEME_KEY)||'{}') }catch(e){}
   style=style||cur['android.theme.customization.theme_style']||'TONAL_SPOT';
-  const o={'android.theme.customization.theme_style':style,'_applied_timestamp':Date.now()};
+  const o=Object.assign({},cur,{'android.theme.customization.theme_style':style,'_applied_timestamp':Date.now()});
+  delete o['android.theme.customization.system_palette']; delete o['android.theme.customization.accent_color'];
+  if(color!==undefined && A.autoColor()!=='off') A.setAutoColor('off');   // choisir une couleur à la main coupe la couleur auto
   if(color===undefined) color=cur['android.theme.customization.color_source']==='preset'?cur['android.theme.customization.system_palette']:null;
   if(color){ o['android.theme.customization.color_source']='preset'; o['android.theme.customization.system_palette']=color; o['android.theme.customization.accent_color']=color }
   else o['android.theme.customization.color_source']='home_wallpaper';
@@ -560,7 +567,11 @@ function tweakHtml(t){
       <b style="display:block;margin-top:14px">Style</b>
       <div class="chips">${STYLES.map(([v,l])=>`<button class="chip ${st===v?'on':''}" onclick="setTheme(undefined,'${v}')">${l}</button>`).join('')}</div></div>`;
   }
-  if(t.toggle){ const v=val(t.ns,t.key)??t.def; right=switchHtml(String(v)===t.toggle[0],`setTw('${t.id}','${String(v)===t.toggle[0]?t.toggle[1]:t.toggle[0]}')`) }
+  if(t.type==='visual') return visualHtml();
+  if(t.type==='exclu') return exclusHtml();
+  if(t.type==='gray'){ const on=val('secure','accessibility_display_daltonizer_enabled')==='1'&&(val('secure','accessibility_display_daltonizer')??'0')==='0';
+    right=switchHtml(on,`setGray(${!on})`) }
+  else if(t.toggle){ const v=val(t.ns,t.key)??t.def; right=switchHtml(String(v)===t.toggle[0],`setTw('${t.id}','${String(v)===t.toggle[0]?t.toggle[1]:t.toggle[0]}')`) }
   else if(t.choices&&t.type!=='anim') body=chips(t.id,t.choices,val(t.ns,t.key)??t.def);
   else if(t.type==='anim') body=chips(t.id,t.choices,parseFloat(val('global','animator_duration_scale')??1));
   else if(t.type==='hz'){ const on=parseFloat(val('system','min_refresh_rate')||0)>=S.tw.hz-1; right=switchHtml(on,`setTw('hz','${on?'off':'on'}')`); t.title='Toujours '+Math.round(S.tw.hz)+' Hz' }
@@ -600,6 +611,80 @@ function renderTweaks(){
   $('main').innerHTML=h;
 }
 
+/* ---------- Visuel avancé : options cachées du Pixel (« overlays ») ---------- */
+// Android contient des « overlays » : des habillages tout prêts (forme d'icônes, packs d'icônes, polices…)
+// que Google n'affiche pas dans les Paramètres. On les liste avec « cmd overlay list ».
+const OVL_NAMES={circle:'Rond',squircle:'Squircle',roundedrect:'Carré arrondi',teardrop:'Goutte',pebble:'Galet',vessel:'Vase',taperedrect:'Biseauté',
+  circular:'Circulaire',filled:'Plein',rounded:'Arrondi',victor:'Victor',sam:'Sam',kai:'Kai',
+  notoserifsource:'Serif',googlesans:'Google Sans',
+  corner:'Coin',double:'Double',tall:'Haute',hole:'Trou caméra',waterfall:'Bords incurvés',noCutout:'Masquer l’encoche'};
+function ovlName(k){ return OVL_NAMES[k]||k.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^./,c=>c.toUpperCase()) }
+function parseOverlays(txt){
+  const o={shape:[],pack:{},font:[],cutout:[]}, on=new Set();
+  txt.split('\n').forEach(l=>{
+    const m=l.match(/^\s*\[(x| )\]\s+(\S+)/); if(!m) return;
+    const pkg=m[2]; if(m[1]==='x') on.add(pkg);
+    let r;
+    if(r=pkg.match(/^com\.android\.theme\.icon\.([A-Za-z]+)$/)) o.shape.push([pkg,r[1]]);
+    else if(r=pkg.match(/^com\.android\.theme\.icon_pack\.([A-Za-z]+)\.(android|systemui|settings|launcher|themepicker)$/)) (o.pack[r[1]]=o.pack[r[1]]||[]).push([pkg,r[2]]);
+    else if(r=pkg.match(/^com\.android\.theme\.font\.([A-Za-z]+)$/)) o.font.push([pkg,r[1]]);
+    else if(r=pkg.match(/^com\.android\.internal\.display\.cutout\.emulation\.([A-Za-z]+)$/)) o.cutout.push([pkg,r[1]]);
+  });
+  o.on=on; return o;
+}
+function themeJson(){ try{ return JSON.parse(val('secure',THEME_KEY)||'{}') }catch(e){ return {} } }
+// Modifie quelques clés du « thème » Material You en gardant les autres (couleur, style…)
+function patchTheme(changes,msg){
+  const o=themeJson();
+  Object.entries(changes).forEach(([k,v])=>{ if(v==null) delete o[k]; else o[k]=v });
+  o._applied_timestamp=Date.now();
+  tw(setS('secure',THEME_KEY,JSON.stringify(o)),msg||'Appliqué ✓');
+}
+function setShape(pkg){ patchTheme({'android.theme.customization.adaptive_icon_shape':pkg},'Forme des icônes appliquée') }
+function setFont(pkg){ patchTheme({'android.theme.customization.font':pkg},'Police appliquée') }
+function setPack(name){
+  const ch={}; ['android','systemui','settings','launcher','themepicker'].forEach(t=>ch['android.theme.customization.icon_pack.'+t]=null);
+  if(name) (S.tw.ovl.pack[name]||[]).forEach(([pkg,t])=>ch['android.theme.customization.icon_pack.'+t]=pkg);
+  patchTheme(ch,'Pack d’icônes appliqué');
+}
+function setCutout(pkg){
+  const cur=S.tw.ovl.cutout.filter(([p])=>S.tw.ovl.on.has(p)).map(([p])=>p);
+  const cmd=pkg?`cmd overlay enable-exclusive --category ${pkg}`:cur.map(p=>`cmd overlay disable ${p}`).join(';')||'true';
+  tw(sh(cmd).then(()=>{ cur.forEach(p=>S.tw.ovl.on.delete(p)); if(pkg) S.tw.ovl.on.add(pkg) }),'Encoche modifiée');
+}
+function ovlChips(list,cur,fn,defLabel){
+  return `<div class="chips"><button class="chip ${!cur?'on':''}" onclick="${fn}(null)">${defLabel||'Par défaut'}</button>${list.map(([pkg,k])=>`<button class="chip ${cur===pkg?'on':''}" onclick="${fn}('${pkg}')">${ovlName(k)}</button>`).join('')}</div>`;
+}
+function visualHtml(){
+  const O=S.tw.ovl, th=themeJson();
+  let h='';
+  if(!O) return `<div class="tw"><p class="mute">🔒 Les options cachées s’affichent quand Shizuku est actif.</p></div>`;
+  if(O.shape.length) h+=`<div class="tw"><b>Forme des icônes</b><div class="path">Pour toutes les applis de l’écran d’accueil.</div>${ovlChips(O.shape,th['android.theme.customization.adaptive_icon_shape'],'setShape')}</div>`;
+  const packs=Object.keys(O.pack);
+  if(packs.length){ const cur=(th['android.theme.customization.icon_pack.systemui']||th['android.theme.customization.icon_pack.android']||'').match(/icon_pack\.([A-Za-z]+)\./);
+    h+=`<div class="tw"><b>Pack d’icônes système</b><div class="path">Wi-Fi, batterie, Réglages rapides, Paramètres…</div>
+    <div class="chips"><button class="chip ${!cur?'on':''}" onclick="setPack(null)">Par défaut</button>${packs.map(n=>`<button class="chip ${cur&&cur[1]===n?'on':''}" onclick="setPack('${n}')">${ovlName(n)}</button>`).join('')}</div></div>` }
+  if(O.font.length) h+=`<div class="tw"><b>Police des titres</b>${ovlChips(O.font,th['android.theme.customization.font'],'setFont')}</div>`;
+  if(O.cutout.length){ const cur=O.cutout.find(([p])=>O.on.has(p));
+    h+=`<div class="tw"><b>Encoche de l’écran</b><div class="path">« Masquer » noircit le haut de l’écran autour de la caméra.</div>${ovlChips(O.cutout,cur&&cur[0],'setCutout','Normale')}</div>` }
+  if(!h) h=`<div class="tw"><p class="mute">Ton Pixel n’embarque aucun habillage caché de ce type.</p></div>`;
+  return h;
+}
+function exclusHtml(){
+  const auto=A.autoColor(), sp=A.speedOn();
+  return `<div class="tw"><b>Couleur automatique</b><div class="path">La couleur du téléphone change toute seule.</div>
+    <div class="chips">${[['off','Désactivée'],['random','Nouvelle chaque jour'],['time','Selon l’heure'],['battery','Selon la batterie']].map(([v,l])=>`<button class="chip ${auto===v?'on':''}" onclick="A.setAutoColor('${v}');toast('${v==='off'?'Couleur automatique désactivée':'Couleur automatique activée 🎨'}');setTimeout(loadTweaks,600)">${l}</button>`).join('')}</div>
+    ${auto==='time'?'<div class="path" style="margin-top:6px">☀️ jaune le matin · 🔵 bleu la journée · 🟠 orange le soir · 🟣 violet la nuit</div>':''}
+    ${auto==='battery'?'<div class="path" style="margin-top:6px">🟢 plus de 60 % · 🟡 30-60 % · 🟠 15-30 % · 🔴 moins de 15 %</div>':''}</div>
+  <div class="tw"><div class="row"><div class="grow"><b>Vitesse internet dans la barre d’état</b><div class="path">Affiche le débit en temps réel à côté de l’heure. Se coupe quand l’écran est éteint.</div></div>
+    ${switchHtml(sp,`A.speed(${!sp});setTimeout(render,300)`)}</div></div>
+  <div class="tw"><b>Tuiles des Réglages rapides</b><div class="path">Des boutons en plus dans le panneau qu’on tire du haut de l’écran.</div>
+    ${[['cafe','☕ Caféine','l’écran ne s’éteint plus'],['pub','🛡 Anti-pub','DNS AdGuard on/off'],['bw','◐ Noir & blanc','écran en gris'],['anim','⚡ Animations rapides','×0,5 ↔ ×1']].map(([k,t,d])=>`<div class="row" style="margin-top:10px"><div class="grow"><b style="font-size:14px">${t}</b><div class="path">${d}</div></div><button class="btn light small" onclick="A.addTile('${k}')">Ajouter</button></div>`).join('')}</div>`;
+}
+function setGray(on){
+  tw(setS('secure','accessibility_display_daltonizer',on?'0':val('secure','accessibility_display_daltonizer')||'0')
+    .then(()=>setS('secure','accessibility_display_daltonizer_enabled',on?'1':'0')),on?'Écran en noir & blanc':'Couleurs revenues');
+}
 /* ---------- Onglet Fichiers ---------- */
 function storageCard(){
   let st={}; try{ st=JSON.parse(A.storage()) }catch(e){}

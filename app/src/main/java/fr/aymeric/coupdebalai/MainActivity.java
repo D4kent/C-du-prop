@@ -90,6 +90,15 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        // Autorisation des notifications accordée : on relance la vitesse internet pour qu'elle s'affiche
+        if (code == 5 && AutoColor.prefs(this).getBoolean("speed_on", false)) {
+            SpeedService.stop(this);
+            SpeedService.start(this);
+        }
+    }
+
+    @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (intent != null && intent.hasExtra("cacheDone")) {
@@ -367,6 +376,46 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void unstore(String key) {
             getSharedPreferences("tweaks", MODE_PRIVATE).edit().remove(key).apply();
+        }
+        // ================= Exclusivités =================
+
+        @JavascriptInterface
+        public String autoColor() { return AutoColor.mode(MainActivity.this); }
+
+        /** mode = "off", "random" (chaque jour), "time" (selon l'heure) ou "battery" (selon la batterie). */
+        @JavascriptInterface
+        public void setAutoColor(String mode) { AutoColor.setMode(MainActivity.this, mode); }
+
+        @JavascriptInterface
+        public boolean speedOn() { return AutoColor.prefs(MainActivity.this).getBoolean("speed_on", false); }
+
+        /** Allume / éteint la vitesse internet dans la barre d'état. */
+        @JavascriptInterface
+        public void speed(boolean on) {
+            AutoColor.prefs(MainActivity.this).edit().putBoolean("speed_on", on).apply();
+            if (on) {
+                if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                        != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    ui.post(() -> requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 5));
+                SpeedService.start(MainActivity.this);
+            } else SpeedService.stop(MainActivity.this);
+        }
+
+        /** Propose d'ajouter une tuile dans les Réglages rapides (Android 13+). */
+        @JavascriptInterface
+        public void addTile(String name) {
+            Class<?> cls; String label; int icon;
+            switch (name) {
+                case "cafe": cls = Tiles.Cafeine.class; label = "Caféine"; icon = R.drawable.ic_t_cafe; break;
+                case "pub": cls = Tiles.AntiPub.class; label = "Anti-pub"; icon = R.drawable.ic_t_shield; break;
+                case "bw": cls = Tiles.NoirBlanc.class; label = "Noir & blanc"; icon = R.drawable.ic_t_bw; break;
+                default: cls = Tiles.Anims.class; label = "Animations rapides"; icon = R.drawable.ic_t_anim;
+            }
+            if (android.os.Build.VERSION.SDK_INT < 33) { js("toast('Ajoute-la à la main : tire le panneau › crayon ✏️')"); return; }
+            android.app.StatusBarManager sbm = getSystemService(android.app.StatusBarManager.class);
+            ui.post(() -> sbm.requestAddTileService(new android.content.ComponentName(MainActivity.this, cls), label,
+                    android.graphics.drawable.Icon.createWithResource(MainActivity.this, icon), getMainExecutor(),
+                    r -> js("toast(" + q(r == 2 ? "Tuile ajoutée ✓" : r == 1 ? "Tuile déjà présente" : r == 0 ? "Ajout annulé" : "Ajout impossible ici") + ")")));
         }
     }
 }
