@@ -90,6 +90,21 @@
   .act small{display:block;font-weight:400;color:var(--mute);font-size:12px;margin-top:4px}
   .act.run{opacity:.6}
   .barh{height:6px;border-radius:3px;background:#E1EAE6;margin-top:6px;overflow:hidden}.barh i{display:block;height:100%;background:#E8890C}
+  .twc{padding-top:4px;padding-bottom:4px}
+  .tw{padding:12px 0;border-bottom:1px solid var(--line)}
+  .twc .tw:last-child{border-bottom:0}
+  .tw.dis{opacity:.45;pointer-events:none}
+  .tw .path{white-space:normal}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .chip{border:1.5px solid var(--line);background:#fff;border-radius:20px;padding:7px 12px;font-size:13px;font-weight:600;color:var(--ink)}
+  .chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
+  .sw{width:50px;height:30px;border-radius:15px;border:0;background:#C9D6D1;position:relative;flex:none;transition:background .2s}
+  .sw i{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+  .sw.on{background:var(--brand2)}.sw.on i{left:23px}
+  .sw-grid{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+  .swatch{width:38px;height:38px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1.5px var(--line);position:relative;display:flex;align-items:center;justify-content:center;font-size:20px;color:var(--mute);background:#fff}
+  .swatch.on{box-shadow:0 0 0 3px var(--ink)}
+  .swatch input{position:absolute;inset:0;opacity:0}
   .pill{display:inline-block;background:#E3F2ED;color:var(--brand);border-radius:20px;padding:3px 10px;font-size:12px;font-weight:700}
 </style>
 </head>
@@ -103,6 +118,8 @@
 <nav>
   <button id="t-opt" class="on" onclick="tab('opt')">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>Optimiser</button>
+  <button id="t-tw" onclick="tab('tw')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Tweaks</button>
   <button id="t-files" onclick="tab('files')">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Fichiers</button>
   <button id="t-apps" onclick="tab('apps')">
@@ -155,13 +172,14 @@ function perms(){ try{ S.perms=JSON.parse(A.perms()) }catch(e){ S.perms={} } ret
 /* ---------- Navigation ---------- */
 function tab(t){
   S.tab=t;
-  ['opt','files','apps','cache'].forEach(x=>$('t-'+x).classList.toggle('on',x===t));
-  if(t!=='files' && !S.apps && !S.appsLoading && perms().usage) loadApps();
+  ['opt','tw','files','apps','cache'].forEach(x=>$('t-'+x).classList.toggle('on',x===t));
+  if(t!=='files' && t!=='tw' && !S.apps && !S.appsLoading && perms().usage) loadApps();
   render(); window.scrollTo(0,0);
 }
 function render(){
   perms(); try{ S.shz=A.shizuku() }catch(e){}
   if(S.tab==='opt') renderOpt();
+  else if(S.tab==='tw') renderTweaks();
   else if(S.tab==='files') renderFiles();
   else if(S.tab==='apps') renderApps();
   else renderCache();
@@ -385,7 +403,7 @@ function setAnim(v){
 }
 function grantAll(){
   const p=S.perms.pkg; if(!OK_PKG.test(p)) return;
-  sh(`appops set ${p} GET_USAGE_STATS allow; appops set ${p} MANAGE_EXTERNAL_STORAGE allow`)
+  sh(`appops set ${p} GET_USAGE_STATS allow; appops set ${p} MANAGE_EXTERNAL_STORAGE allow; pm grant ${p} android.permission.WRITE_SECURE_SETTINGS; appops set ${p} WRITE_SETTINGS allow`)
     .then(()=>{ toast('Toutes les autorisations sont données 🔑'); perms(); if(!S.apps) loadApps(); else render() })
     .catch(e=>toast('Erreur : '+e));
 }
@@ -416,6 +434,170 @@ function setBg(pkg,block){
 function confirmOff(btn,pkg,isOff){
   if(!btn.dataset.sure){ btn.dataset.sure=1; btn.innerHTML=isOff?'Confirmer la réactivation ?':'Sûr ? Touche encore<small>son icône va disparaître</small>'; return }
   sh(isOff?`pm enable ${pkg}`:`pm disable-user --user 0 ${pkg}`).then(()=>{ toast(isOff?'Appli réactivée':'Appli désactivée'); closeSheet(); loadApps() }).catch(e=>toast('Erreur : '+e));
+}
+
+/* ---------- Onglet Tweaks ---------- */
+// Chaque tweak = un réglage Android (espace « ns » + clé « key ») avec ses valeurs possibles.
+// shell:true = nécessite Shizuku (commande système), sinon le droit permanent suffit.
+const STATUS_ICONS=[['alarm_clock','Réveil'],['volume','Vibreur / silencieux'],['bluetooth','Bluetooth'],['nfc','NFC'],['hotspot','Point d’accès'],['vpn','VPN'],['cast','Diffusion'],['location','Localisation'],['zen','Ne pas déranger'],['airplane','Mode avion']];
+const STYLES=[['TONAL_SPOT','Doux'],['VIBRANT','Vif'],['EXPRESSIVE','Expressif'],['SPRITZ','Pastel'],['RAINBOW','Arc-en-ciel'],['FRUIT_SALAD','Fruité'],['MONOCHROMATIC','Noir & blanc']];
+const SWATCHES=['0E7C66','1A73E8','6750A4','B3261E','E8710A','F2B705','00897B','D81B60','5D4037','37474F','8E24AA','43A047'];
+const THEME_KEY='theme_customization_overlay_packages';
+const TW=[
+ {sec:'Affichage',id:'density',title:'Taille de l’affichage',desc:'Plus petit = plus de contenu à l’écran.',shell:true,type:'density'},
+ {sec:'Affichage',id:'font',title:'Taille du texte',ns:'system',key:'font_scale',def:'1.0',choices:[['0.85','Petit'],['1.0','Normal'],['1.15','Grand'],['1.3','Très grand']]},
+ {sec:'Affichage',id:'hz',title:'Fluidité maximale permanente',desc:'Force la fréquence max de l’écran (plus fluide, un peu plus de batterie).',ns:'system',key:'min_refresh_rate',type:'hz'},
+ {sec:'Affichage',id:'timeout',title:'Mise en veille de l’écran',ns:'system',key:'screen_off_timeout',def:'30000',choices:[['15000','15 s'],['30000','30 s'],['60000','1 min'],['120000','2 min'],['300000','5 min'],['600000','10 min']]},
+ {sec:'Affichage',id:'aod',title:'Écran toujours allumé',desc:'Heure et notifications sur l’écran verrouillé.',ns:'secure',key:'doze_always_on',def:'0',toggle:['1','0']},
+ {sec:'Affichage',id:'rot',title:'Rotation automatique',ns:'system',key:'accelerometer_rotation',def:'0',toggle:['1','0']},
+ {sec:'Couleurs',id:'theme',type:'theme'},
+ {sec:'Barre d’état',id:'batpct',title:'Pourcentage de batterie',ns:'system',key:'status_bar_show_battery_percent',def:'0',toggle:['1','0']},
+ {sec:'Barre d’état',id:'secs',title:'Secondes dans l’horloge',ns:'secure',key:'clock_seconds',def:'0',toggle:['1','0']},
+ {sec:'Barre d’état',id:'icons',title:'Icônes masquées',desc:'Coche les icônes à cacher en haut de l’écran.',ns:'secure',key:'icon_blacklist',type:'icons'},
+ {sec:'Navigation',id:'nav',title:'Mode de navigation',shell:true,type:'nav'},
+ {sec:'Navigation',id:'anim',title:'Vitesse des animations',type:'anim',choices:[['0','Aucune'],['0.5','Rapide'],['0.75','Vive'],['1','Normale']]},
+ {sec:'Navigation',id:'haptic',title:'Vibration au toucher',ns:'system',key:'haptic_feedback_enabled',def:'1',toggle:['1','0']},
+ {sec:'Navigation',id:'power',title:'Appui long sur le bouton marche',ns:'global',key:'power_button_long_press',def:'5',choices:[['1','Menu marche/arrêt'],['5','Assistant']]},
+ {sec:'Notifications',id:'snooze',title:'Bouton « Répéter » sur les notifications',ns:'secure',key:'show_notification_snooze',def:'0',toggle:['1','0']},
+ {sec:'Notifications',id:'nhist',title:'Historique des notifications',ns:'secure',key:'notification_history_enabled',def:'0',toggle:['1','0']},
+ {sec:'Batterie & réseau',id:'dns',title:'DNS privé',desc:'« Anti-pub » bloque la plupart des pubs et traqueurs dans toutes les applis.',type:'dns'},
+ {sec:'Batterie & réseau',id:'wscan',title:'Recherche Wi-Fi permanente',desc:'Désactive-la pour économiser la batterie (sert seulement à la localisation).',ns:'global',key:'wifi_scan_always_enabled',def:'1',toggle:['1','0']},
+ {sec:'Batterie & réseau',id:'bscan',title:'Recherche Bluetooth permanente',desc:'Pareil : à couper pour économiser la batterie.',ns:'global',key:'ble_scan_always_enabled',def:'1',toggle:['1','0']},
+ {sec:'Fun',id:'touches',title:'Afficher les appuis',desc:'Un rond apparaît là où tu touches (pratique pour filmer l’écran).',ns:'system',key:'show_touches',def:'0',toggle:['1','0']},
+ {sec:'Fun',id:'pointer',title:'Position du pointeur',desc:'Coordonnées et traces des doigts.',ns:'system',key:'pointer_location',def:'0',toggle:['1','0']},
+];
+const DNS={off:['off',null,'Désactivé'],auto:['opportunistic',null,'Automatique'],adguard:['hostname','dns.adguard-dns.com','Anti-pub (AdGuard)'],cf:['hostname','one.one.one.one','Rapide (Cloudflare)']};
+S.tw={vals:{},loaded:false,loading:false};
+
+function canTweak(){ return S.shz==='ok' || A.canWriteSecure() }
+function q1(v){ return "'"+String(v).replace(/'/g,'')+"'" }      // met une valeur entre guillemets pour le shell
+
+// Lecture de tous les réglages en une fois. Avec Shizuku, un seul script shell lit tout.
+function loadTweaks(){
+  S.tw.loading=true;
+  const keys=[]; TW.forEach(t=>{ if(t.key) keys.push([t.ns,t.key]) });
+  keys.push(['global','private_dns_mode'],['global','private_dns_specifier'],['secure',THEME_KEY],
+            ['global','animator_duration_scale'],['system','peak_refresh_rate']);
+  const v={};
+  keys.forEach(([ns,k])=>{ const x=A.getSetting(ns,k); if(x!=='__err__') v[ns+'/'+k]=x });
+  S.tw.hz=A.maxHz();
+  if(S.shz!=='ok'){ S.tw.vals=v; S.tw.loaded=true; S.tw.loading=false; render(); return }
+  const missing=keys.filter(([ns,k])=>!(ns+'/'+k in v));
+  const script=missing.map(([ns,k])=>`echo "${ns}/${k}=$(settings get ${ns} ${k})"`).join(';')
+    +(missing.length?';':'')+`echo "density=$(wm density | tr '\\n' ' ')"; echo "nav=$(cmd overlay list | grep -E 'navbar\\.(gestural|threebutton|twobutton)$' | grep -F '[x]' | head -1)"`;
+  sh(script).then(out=>{
+    out.split('\n').forEach(l=>{ const i=l.indexOf('='); if(i>0){ const k=l.slice(0,i), x=l.slice(i+1).trim(); v[k]=(x==='null'?null:x) } });
+    S.tw.vals=v; S.tw.loaded=true; S.tw.loading=false; render();
+  }).catch(()=>{ S.tw.vals=v; S.tw.loaded=true; S.tw.loading=false; render() });
+}
+function val(ns,key){ return S.tw.vals[ns+'/'+key] }
+
+// Sauvegarde la valeur d'origine la première fois qu'on touche un réglage (pour « Tout restaurer »)
+function saveOrig(ns,key){
+  const k='orig:'+ns+'/'+key, all=JSON.parse(A.stored()||'{}');
+  if(!(k in all)){ const x=val(ns,key); A.store(k, x==null?'__null__':String(x)) }
+}
+// Écrit un réglage : d'abord directement (droit permanent), sinon via Shizuku
+function setS(ns,key,v,noSave){
+  if(!noSave) saveOrig(ns,key);
+  S.tw.vals[ns+'/'+key]=v;
+  if(v!==null && A.putSetting(ns,key,String(v))) return Promise.resolve();
+  if(S.shz!=='ok') return Promise.reject('Active Shizuku (onglet Optimiser) pour ce réglage');
+  return sh(v===null?`settings delete ${ns} ${key}`:`settings put ${ns} ${key} ${q1(v)}`);
+}
+function tw(p,msg){ p.then(()=>{ toast(msg||'Réglage appliqué ✓'); render() }).catch(e=>{ toast(String(e)); loadTweaks() }) }
+
+function setTw(id,v){
+  const t=TW.find(x=>x.id===id);
+  if(t.type==='anim'){ ['window_animation_scale','transition_animation_scale','animator_duration_scale'].forEach(k=>saveOrig('global',k));
+    return tw(Promise.all(['window_animation_scale','transition_animation_scale','animator_duration_scale'].map(k=>setS('global',k,v,true)))) }
+  if(t.type==='hz'){ return tw(setS('system','min_refresh_rate',v==='on'?String(S.tw.hz.toFixed(1)):null).then(()=>v==='on'?setS('system','peak_refresh_rate',String(S.tw.hz.toFixed(1))):0)) }
+  if(t.type==='dns'){ const [mode,host]=DNS[v]; saveOrig('global','private_dns_specifier');
+    return tw((host?setS('global','private_dns_specifier',host):Promise.resolve()).then(()=>setS('global','private_dns_mode',mode))) }
+  if(t.type==='density'){ return tw(sh(v==='reset'?'wm density reset':'wm density '+parseInt(v)).then(()=>{ S.tw.vals.density=null; setTimeout(loadTweaks,800) }),'Taille appliquée') }
+  if(t.type==='nav'){ return tw(sh('cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.'+v).then(()=>{ S.tw.vals.nav='[x] navbar.'+v }),'Navigation changée') }
+  tw(setS(t.ns,t.key,v));
+}
+function toggleIcon(name){
+  const cur=val('secure','icon_blacklist'), list=(cur==null?'rotate,headset':cur).split(',').filter(Boolean);
+  const i=list.indexOf(name); i<0?list.push(name):list.splice(i,1);
+  tw(setS('secure','icon_blacklist',list.join(',')));
+}
+function setTheme(color,style){
+  let cur={}; try{ cur=JSON.parse(val('secure',THEME_KEY)||'{}') }catch(e){}
+  style=style||cur['android.theme.customization.theme_style']||'TONAL_SPOT';
+  const o={'android.theme.customization.theme_style':style,'_applied_timestamp':Date.now()};
+  if(color===undefined) color=cur['android.theme.customization.color_source']==='preset'?cur['android.theme.customization.system_palette']:null;
+  if(color){ o['android.theme.customization.color_source']='preset'; o['android.theme.customization.system_palette']=color; o['android.theme.customization.accent_color']=color }
+  else o['android.theme.customization.color_source']='home_wallpaper';
+  tw(setS('secure',THEME_KEY,JSON.stringify(o)),'Couleurs appliquées 🎨');
+}
+function restoreAll(){
+  const all=JSON.parse(A.stored()||'{}'), ks=Object.keys(all).filter(k=>k.startsWith('orig:'));
+  const jobs=ks.map(k=>{ const [ns,key]=k.slice(5).split('/'); const v=all[k]==='__null__'?null:all[k];
+    return setS(ns,key,v,true).then(()=>A.unstore(k)) });
+  if(S.shz==='ok') jobs.push(sh('wm density reset'));
+  Promise.all(jobs).then(()=>{ toast('Réglages d’origine restaurés'); loadTweaks() }).catch(e=>toast(String(e)));
+}
+
+// Petits composants d'interface
+function chips(id,choices,cur){
+  return `<div class="chips">${choices.map(([v,l])=>`<button class="chip ${String(cur)===String(v)?'on':''}" onclick="setTw('${id}','${v}')">${l}</button>`).join('')}</div>`;
+}
+function switchHtml(on,fn){ return `<button class="sw ${on?'on':''}" onclick="${fn}"><i></i></button>` }
+
+function tweakHtml(t){
+  const dis=t.shell&&S.shz!=='ok';
+  let body='', right='';
+  if(t.type==='theme'){
+    let cur={}; try{ cur=JSON.parse(val('secure',THEME_KEY)||'{}') }catch(e){}
+    const preset=cur['android.theme.customization.color_source']==='preset', col=preset?cur['android.theme.customization.system_palette']:null;
+    const st=cur['android.theme.customization.theme_style']||'TONAL_SPOT';
+    return `<div class="tw"><b>Couleur principale</b><div class="path">Remplace la couleur tirée du fond d’écran (Material You).</div>
+      <div class="sw-grid">${SWATCHES.map(c=>`<button class="swatch ${col&&col.toUpperCase()===c?'on':''}" style="background:#${c}" onclick="setTheme('${c}')"></button>`).join('')}
+      <label class="swatch pick" title="Autre couleur">+<input type="color" onchange="setTheme(this.value.slice(1).toUpperCase())"></label></div>
+      <button class="chip ${!preset?'on':''}" style="margin-top:8px" onclick="setTheme(null)">🖼 Couleurs du fond d’écran</button>
+      <b style="display:block;margin-top:14px">Style</b>
+      <div class="chips">${STYLES.map(([v,l])=>`<button class="chip ${st===v?'on':''}" onclick="setTheme(undefined,'${v}')">${l}</button>`).join('')}</div></div>`;
+  }
+  if(t.toggle){ const v=val(t.ns,t.key)??t.def; right=switchHtml(String(v)===t.toggle[0],`setTw('${t.id}','${String(v)===t.toggle[0]?t.toggle[1]:t.toggle[0]}')`) }
+  else if(t.choices&&t.type!=='anim') body=chips(t.id,t.choices,val(t.ns,t.key)??t.def);
+  else if(t.type==='anim') body=chips(t.id,t.choices,parseFloat(val('global','animator_duration_scale')??1));
+  else if(t.type==='hz'){ const on=parseFloat(val('system','min_refresh_rate')||0)>=S.tw.hz-1; right=switchHtml(on,`setTw('hz','${on?'off':'on'}')`); t.title='Toujours '+Math.round(S.tw.hz)+' Hz' }
+  else if(t.type==='dns'){ const m=val('global','private_dns_mode')||'opportunistic', h=val('global','private_dns_specifier');
+    const cur=m==='off'?'off':m==='hostname'?(h==='dns.adguard-dns.com'?'adguard':h==='one.one.one.one'?'cf':'other'):'auto';
+    body=chips('dns',Object.entries(DNS).map(([k,v])=>[k,v[2]]),cur) }
+  else if(t.type==='icons'){ const cur=val('secure','icon_blacklist'), list=(cur==null?'rotate,headset':cur).split(',');
+    body=`<div class="chips">${STATUS_ICONS.map(([k,l])=>`<button class="chip ${list.includes(k)?'on':''}" onclick="toggleIcon('${k}')">${list.includes(k)?'🚫 ':''}${l}</button>`).join('')}</div>` }
+  else if(t.type==='density'){ const m=(S.tw.vals.density||'').match(/Physical density: (\d+)/), o=(S.tw.vals.density||'').match(/Override density: (\d+)/);
+    const phys=m?+m[1]:0, cur=o?+o[1]:phys;
+    body=phys?chips('density',[[Math.round(phys*0.85),'Compacte'],[Math.round(phys*0.92),'Réduite'],['reset','Normale'],[Math.round(phys*1.08),'Grande']].map(([v,l])=>[v,l]),cur===phys?'reset':cur):'<p class="mute">Shizuku requis</p>' }
+  else if(t.type==='nav'){ const n=S.tw.vals.nav||''; const cur=/threebutton/.test(n)?'threebutton':/twobutton/.test(n)?'twobutton':'gestural';
+    body=chips('nav',[['gestural','Gestes'],['threebutton','3 boutons']],cur) }
+  return `<div class="tw ${dis?'dis':''}"><div class="row"><div class="grow"><b>${t.title}</b>${t.desc?`<div class="path">${t.desc}</div>`:''}${dis?'<div class="path">🔒 Nécessite Shizuku</div>':''}</div>${right}</div>${body}</div>`;
+}
+
+function renderTweaks(){
+  $('dock').innerHTML='';
+  const ok=canTweak();
+  // Dès que Shizuku est là, on s'accorde le droit permanent (une seule fois)
+  if(S.shz==='ok' && !A.canWriteSecure() && !S.twGranted){ S.twGranted=1;
+    sh(`pm grant ${S.perms.pkg} android.permission.WRITE_SECURE_SETTINGS; appops set ${S.perms.pkg} WRITE_SETTINGS allow`).then(()=>render()).catch(()=>{}) }
+  if(!ok){
+    $('main').innerHTML=`<div class="card"><b>Débloque les Tweaks</b>
+      <p class="mute" style="margin:6px 0 12px">Pour modifier les réglages cachés d’Android, Coup de Balai a besoin de <b>Shizuku</b> une première fois. Ensuite, la plupart des tweaks marcheront même après un redémarrage, sans Shizuku.</p>
+      <button class="btn" onclick="tab('opt');setTimeout(()=>{const e=[...document.querySelectorAll('h2')].find(x=>x.textContent.includes('Mode avancé'));e&&e.scrollIntoView()},100)">Configurer Shizuku</button></div>`;
+    return;
+  }
+  if(!S.tw.loaded){ if(!S.tw.loading) loadTweaks(); $('main').innerHTML=loading('Lecture des réglages…'); return }
+  let h=`<div class="card"><div class="row"><div class="grow"><b>Personnalisation</b>
+    <div class="mute">${A.canWriteSecure()?'Droit permanent accordé ✅':'Via Shizuku'}${S.shz==='ok'?' · Shizuku actif':''}</div></div>
+    <button class="btn light small" onclick="restoreAll()">Tout restaurer</button></div>
+    <p class="mute" style="margin:8px 0 0">Chaque changement est réversible : « Tout restaurer » remet les réglages d’origine.</p></div>`;
+  let sec='';
+  TW.forEach(t=>{ if(t.sec!==sec){ if(sec) h+='</div>'; sec=t.sec; h+=`<h2>${sec}</h2><div class="card twc">` } h+=tweakHtml(t) });
+  h+='</div>';
+  $('main').innerHTML=h;
 }
 
 /* ---------- Onglet Fichiers ---------- */

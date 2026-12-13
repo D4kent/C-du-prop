@@ -314,5 +314,59 @@ public class MainActivity extends Activity {
                 catch (Throwable t) { js("onBatStats(null)"); }
             });
         }
+        // ================= Tweaks =================
+
+        /** Lit un réglage système. ns = "global", "secure" ou "system". Renvoie null s'il n'existe pas. */
+        @JavascriptInterface
+        public String getSetting(String ns, String key) {
+            try {
+                android.content.ContentResolver r = getContentResolver();
+                if ("global".equals(ns)) return Settings.Global.getString(r, key);
+                if ("secure".equals(ns)) return Settings.Secure.getString(r, key);
+                return Settings.System.getString(r, key);
+            } catch (Throwable t) { return "__err__"; }
+        }
+
+        /** Écrit un réglage directement (marche si la permission WRITE_SECURE_SETTINGS a été accordée). */
+        @JavascriptInterface
+        public boolean putSetting(String ns, String key, String val) {
+            try {
+                android.content.ContentResolver r = getContentResolver();
+                if ("global".equals(ns)) return Settings.Global.putString(r, key, val);
+                if ("secure".equals(ns)) return Settings.Secure.putString(r, key, val);
+                return Settings.System.putString(r, key, val);
+            } catch (Throwable t) { return false; }
+        }
+
+        /** Vrai si l'appli a le droit permanent de modifier les réglages (même sans Shizuku démarré). */
+        @JavascriptInterface
+        public boolean canWriteSecure() {
+            return checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS)
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        }
+
+        /** Fréquence d'affichage maximale de l'écran (ex. 120 Hz). */
+        @JavascriptInterface
+        public float maxHz() {
+            float max = 60;
+            for (android.view.Display.Mode m : getDisplay().getSupportedModes()) max = Math.max(max, m.getRefreshRate());
+            return max;
+        }
+
+        /** Garde une petite valeur sur le téléphone (sauvegarde des réglages d'origine). */
+        @JavascriptInterface
+        public void store(String key, String val) {
+            getSharedPreferences("tweaks", MODE_PRIVATE).edit().putString(key, val).apply();
+        }
+
+        @JavascriptInterface
+        public String stored() {
+            return new JSONObject(getSharedPreferences("tweaks", MODE_PRIVATE).getAll()).toString();
+        }
+
+        @JavascriptInterface
+        public void unstore(String key) {
+            getSharedPreferences("tweaks", MODE_PRIVATE).edit().remove(key).apply();
+        }
     }
 }
