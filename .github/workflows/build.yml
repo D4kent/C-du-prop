@@ -25,6 +25,8 @@ jobs:
           if [ -n "$KS" ]; then
             # On ne garde que les caractères base64 (le collage sur téléphone ajoute parfois espaces et retours à la ligne)
             KP=$(printf %s "$KP" | tr -d ' \r\n\t')
+            # Si tout le fichier texte a été collé, on garde seulement le plus long bloc (la clé)
+            KS=$(printf %s "$KS" | tr -s ' \r\n\t' '\n' | awk '{ if (length($0) > length(m)) m = $0 } END { print m }')
             if printf %s "$KS" | tr -cd 'A-Za-z0-9+/=' | base64 -d > $RUNNER_TEMP/balai.jks 2>/dev/null \
                && keytool -list -keystore $RUNNER_TEMP/balai.jks -storepass "$KP" >/dev/null 2>&1; then
               echo "Clé fixe OK"
