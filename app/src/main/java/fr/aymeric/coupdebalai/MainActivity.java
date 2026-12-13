@@ -20,6 +20,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 import org.json.JSONArray;
+import rikka.shizuku.Shizuku;
 import org.json.JSONObject;
 
 import java.io.File;
@@ -40,6 +41,11 @@ public class MainActivity extends Activity {
     private volatile String lastScan = "{}";
     private volatile String lastApps = "[]";
     private volatile boolean busy = false;
+    // Plusieurs fils pour les commandes Shizuku : une longue compilation ne bloque pas le reste
+    private final ExecutorService shellPool = Executors.newCachedThreadPool();
+    private final Shizuku.OnRequestPermissionResultListener shizukuPerm = (code, res) -> js("window.onShizuku && onShizuku()");
+    private final Shizuku.OnBinderReceivedListener shizukuUp = () -> js("window.onShizuku && onShizuku()");
+    private final Shizuku.OnBinderDeadListener shizukuDown = () -> js("window.onShizuku && onShizuku()");
 
     @Override
     protected void onCreate(Bundle state) {
@@ -58,7 +64,23 @@ public class MainActivity extends Activity {
             }
         });
         setContentView(web);
+        // On écoute Shizuku : démarrage, arrêt, réponse à la demande d'autorisation
+        try {
+            Shizuku.addBinderReceivedListenerSticky(shizukuUp);
+            Shizuku.addBinderDeadListener(shizukuDown);
+            Shizuku.addRequestPermissionResultListener(shizukuPerm);
+        } catch (Throwable ignored) {}
         web.loadUrl("file:///android_asset/index.html");
+    }
+
+    @Override
+    protected void onDestroy() {
+        try {
+            Shizuku.removeBinderReceivedListener(shizukuUp);
+            Shizuku.removeBinderDeadListener(shizukuDown);
+            Shizuku.removeRequestPermissionResultListener(shizukuPerm);
+        } catch (Throwable ignored) {}
+        super.onDestroy();
     }
 
     @Override
@@ -246,6 +268,66 @@ public class MainActivity extends Activity {
                 for (int i = 0; i < a.length(); i++) list.add(a.getString(i));
                 return CacheService.start(list);
             } catch (Exception e) { return false; }
+        }
+        // ================= Optimiser =================
+
+        /** Batterie, mémoire, chauffe, stockage, réglages : appelé souvent, c'est rapide. */
+        @JavascriptInterface
+        public String sysInfo() { return SystemInfo.run(MainActivity.this); }
+
+        /** Ouvre une page des Paramètres à partir de son nom d'action (ex. android.settings.DISPLAY_SETTINGS). */
+        @JavascriptInterface
+        public void openSetting(String action) { open(new Intent(action)); }
+
+        /** Libère la mémoire vive sans Shizuku. Répond avec le nombre d'octets gagnés. */
+        @JavascriptInterface
+        public void killBg() {
+            shellPool.execute(() -> {
+                long gained = SystemInfo.killBackground(MainActivity.this);
+                js("onKilled(" + gained + ")");
+            });
+        }
+
+        // ================= Shizuku (mode avancé) =================
+
+        @JavascriptInterface
+        public String shizuku() { return Shell.state(MainActivity.this); }
+
+        @JavascriptInterface
+        public void shizukuAsk() {
+            String st = Shell.state(MainActivity.this);
+            if ("denied".equals(st)) {
+                try { Shizuku.requestPermission(42); } catch (Throwable t) { js("toast('Shizuku ne répond pas')"); }
+            } else if ("stopped".equals(st)) {
+                Intent i = getPackageManager().getLaunchIntentForPackage(Shell.SHIZUKU_PKG);
+                if (i != null) open(i);
+            } else if ("absent".equals(st)) {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + Shell.SHIZUKU_PKG))); }
+                catch (Exception e) { open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + Shell.SHIZUKU_PKG))); }
+            }
+        }
+
+        /** Lance une commande système via Shizuku. La page reçoit onShell(id, réussi, texte). */
+        @JavascriptInterface
+        public void sh(String id, String cmd) {
+            shellPool.execute(() -> {
+                try {
+                    String out = Shell.run(cmd);
+                    js("onShell(" + q(id) + ",true," + q(out) + ")");
+                } catch (Throwable t) {
+                    String msg = t.getCause() != null ? t.getCause().toString() : t.getMessage();
+                    js("onShell(" + q(id) + ",false," + q(String.valueOf(msg)) + ")");
+                }
+            });
+        }
+
+        /** Conso réelle par appli depuis la dernière charge (via Shizuku). */
+        @JavascriptInterface
+        public void batteryStats() {
+            shellPool.execute(() -> {
+                try { js("onBatStats(" + Shell.batteryStats(MainActivity.this) + ")"); }
+                catch (Throwable t) { js("onBatStats(null)"); }
+            });
         }
     }
 }

@@ -6,8 +6,23 @@ android {
         applicationId 'fr.aymeric.coupdebalai'
         minSdk 30
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        // Numéro de version = numéro de compilation GitHub (ex. 2.0.12)
+        def run = (System.getenv('GITHUB_RUN_NUMBER') ?: '0').toInteger()
+        versionCode 100 + run
+        versionName "2.0.${run}"
+    }
+    // Signature fixe : chaque nouvelle version s'installe par-dessus l'ancienne
+    // (le fichier de clé est fourni par un « secret » GitHub, jamais mis dans le dépôt public).
+    signingConfigs {
+        fixe {
+            storeFile file(System.getenv('KEYSTORE_PATH') ?: 'debug.keystore')
+            storePassword System.getenv('KEYSTORE_PASS') ?: 'android'
+            keyAlias 'balai'
+            keyPassword System.getenv('KEYSTORE_PASS') ?: 'android'
+        }
+    }
+    buildTypes {
+        debug { if (System.getenv('KEYSTORE_PATH')) signingConfig signingConfigs.fixe }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     // Deux versions de l'appli à partir du même code :
@@ -18,4 +33,10 @@ android {
         leger { dimension 'version'; applicationIdSuffix '.leger'; versionNameSuffix '-leger' }
     }
     lint { abortOnError false; checkReleaseBuilds false }
+}
+
+dependencies {
+    // Shizuku : accès aux commandes système sans root
+    implementation 'dev.rikka.shizuku:api:13.1.5'
+    implementation 'dev.rikka.shizuku:provider:13.1.5'
 }

@@ -77,6 +77,19 @@
   .center{text-align:center}
   ol.steps{padding-left:20px;margin:10px 0;line-height:1.5}
   ol.steps li{margin-bottom:8px}
+  .stat{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  .stat div{background:#F4F8F6;border-radius:12px;padding:10px}
+  .stat b{display:block;font-size:17px}
+  .chkline{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .chkline .path{white-space:normal}
+  .dot{width:26px;height:26px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:#fff}
+  .dot.ok{background:#13A383}.dot.ko{background:#E8890C}.dot.info{background:#8FA39C}
+  .score{font-size:44px;font-weight:800;line-height:1}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .act{background:#F4F8F6;border:0;border-radius:14px;padding:14px 12px;text-align:left;font-size:14px;font-weight:600;color:var(--ink)}
+  .act small{display:block;font-weight:400;color:var(--mute);font-size:12px;margin-top:4px}
+  .act.run{opacity:.6}
+  .barh{height:6px;border-radius:3px;background:#E1EAE6;margin-top:6px;overflow:hidden}.barh i{display:block;height:100%;background:#E8890C}
   .pill{display:inline-block;background:#E3F2ED;color:var(--brand);border-radius:20px;padding:3px 10px;font-size:12px;font-weight:700}
 </style>
 </head>
@@ -88,7 +101,9 @@
 <main id="main"></main>
 <div class="dock" id="dock"></div>
 <nav>
-  <button id="t-files" class="on" onclick="tab('files')">
+  <button id="t-opt" class="on" onclick="tab('opt')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>Optimiser</button>
+  <button id="t-files" onclick="tab('files')">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Fichiers</button>
   <button id="t-apps" onclick="tab('apps')">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg>Applis</button>
@@ -105,7 +120,7 @@
 const A = window.Android;              // le pont vers le code Java
 const $ = id => document.getElementById(id);
 const S = {                            // « état » de l'appli : tout ce qu'elle sait à un instant donné
-  tab:'files', perms:{}, scan:null, scanning:false, progress:'',
+  tab:'opt', sys:{}, shz:'absent', batStats:null, running:{}, perms:{}, scan:null, scanning:false, progress:'',
   sel:new Set(), size:new Map(), openG:new Set(), shown:{},
   apps:null, appsLoading:false, appSort:'size', showSys:false,
   cacheSel:null, cleaning:false
@@ -140,13 +155,14 @@ function perms(){ try{ S.perms=JSON.parse(A.perms()) }catch(e){ S.perms={} } ret
 /* ---------- Navigation ---------- */
 function tab(t){
   S.tab=t;
-  ['files','apps','cache'].forEach(x=>$('t-'+x).classList.toggle('on',x===t));
-  if((t==='apps'||t==='cache') && !S.apps && !S.appsLoading && perms().usage) loadApps();
+  ['opt','files','apps','cache'].forEach(x=>$('t-'+x).classList.toggle('on',x===t));
+  if(t!=='files' && !S.apps && !S.appsLoading && perms().usage) loadApps();
   render(); window.scrollTo(0,0);
 }
 function render(){
-  perms();
-  if(S.tab==='files') renderFiles();
+  perms(); try{ S.shz=A.shizuku() }catch(e){}
+  if(S.tab==='opt') renderOpt();
+  else if(S.tab==='files') renderFiles();
   else if(S.tab==='apps') renderApps();
   else renderCache();
 }
@@ -155,15 +171,242 @@ function onResumeApp(){
   const before=JSON.stringify(S.perms); perms();
   const changed=before!==JSON.stringify(S.perms);
   if(S.perms.usage && !S.apps && !S.appsLoading && S.tab!=='files'){ loadApps(); return }
-  if(changed) render();
+  if(changed || S.tab==='opt') render();
 }
 function onBack(){
   if(!$('pv').classList.contains('hidden')){ closePreview(); return 1 }
   if(!$('ov').classList.contains('hidden')){ closeSheet(); return 1 }
-  if(S.tab!=='files'){ tab('files'); return 1 }
+  if(S.tab!=='opt'){ tab('opt'); return 1 }
   return 0;
 }
 function onError(m){ S.scanning=false; S.appsLoading=false; toast(m); render() }
+
+/* ---------- Onglet Optimiser ---------- */
+const HEALTH={1:'Inconnue',2:'Bonne',3:'Surchauffe',4:'Usée',5:'Surtension',6:'Défaillance',7:'Trop froide'};
+const THERM=['Normale','Légère','Modérée','Élevée','Critique','Urgence','Arrêt imminent'];
+const OK_PKG=/^[A-Za-z0-9_.]+$/;   // sécurité : un nom de paquet ne contient que ces caractères
+function sys(){ try{ return JSON.parse(A.sysInfo()) }catch(e){ return {} } }
+function pct(a,b){ return b?Math.round(a*100/b):0 }
+function dur(ms){ const m=Math.round(ms/60000); return m<60?m+' min':Math.floor(m/60)+' h '+String(m%60).padStart(2,'0') }
+
+// Commandes Shizuku : chaque appel renvoie une « Promise » (une promesse de résultat qu'on attend avec .then)
+const pending={}; let shId=0;
+function sh(cmd){ return new Promise((ok,ko)=>{ const id='c'+(++shId); pending[id]={ok,ko}; A.sh(id,cmd) }) }
+function onShell(id,success,out){ const p=pending[id]; delete pending[id]; if(p) success?p.ok(out):p.ko(out) }
+function onShizuku(){ render() }
+
+// Liste des vérifications : chacune a un poids dans la note sur 100
+function checks(s){
+  const b=s.bat||{}, r=s.ram||{}, st=s.set||{}, apps=S.apps||[], L=[];
+  const add=(ok,w,title,val,tip,btn,act)=>L.push({ok,w,title,val,tip,btn,act});
+  add(st.autoBright,10,'Luminosité adaptative',st.autoBright?'Activée':'Désactivée','L’écran est ce qui consomme le plus.','Régler',"A.openSetting('android.settings.DISPLAY_SETTINGS')");
+  add(st.timeout<=60000,8,'Mise en veille de l’écran',st.timeout<60000?Math.round(st.timeout/1000)+' s':Math.round(st.timeout/60000)+' min','30 s ou 1 min suffisent.','Régler',"A.openSetting('android.settings.DISPLAY_SETTINGS')");
+  add(st.dark,8,'Thème sombre',st.dark?'Activé':'Désactivé','Sur l’écran OLED du Pixel, le noir ne consomme presque rien.','Régler',"A.openSetting('android.settings.DISPLAY_SETTINGS')");
+  add(st.anim<=0.5&&st.winAnim<=0.5,6,'Vitesse des animations',st.anim<=0.5?'Rapide (×'+st.anim+')':'Normale (×'+st.anim+')','À ×0,5 le téléphone paraît deux fois plus vif.',
+      S.shz==='ok'?'Accélérer':'Régler', S.shz==='ok'?"setAnim(0.5)":"A.openSetting('android.settings.APPLICATION_DEVELOPMENT_SETTINGS')");
+  const freeP=pct(s.diskFree,s.diskTotal);
+  add(freeP>=10,15,'Espace libre',freeP+' % libre','Sous 10 %, le téléphone ralentit.','Nettoyer',"tab('files')");
+  const ramP=pct(r.avail,r.total);
+  add(!r.low&&ramP>=15,6,'Mémoire vive',ramP+' % disponible','Plein de processus en fond.','Libérer',"freeRam()");
+  add((s.thermal||0)<2,10,'Température',THERM[s.thermal||0]+(b.temp?' · '+b.temp+' °C':''),'Le téléphone se bride quand il chauffe.','',"");
+  add(b.health===2||!b.health,10,'Santé de la batterie',HEALTH[b.health]||'?','','', '');
+  if(b.cycles>0) add(b.cycles<800,5,'Cycles de charge',b.cycles+' cycles','Au-delà de ~800 cycles la batterie perd en autonomie.','','');
+  if(S.apps){
+    const unl=apps.filter(a=>a.bat&&!a.sys);
+    add(unl.length===0,8,'Applis sans limite de batterie',unl.length+' appli'+(unl.length>1?'s':''),'Elles peuvent tourner en fond tout le temps.','Voir',"S.appSort='size';showList('bat')");
+    const loc=apps.filter(a=>a.loc&&!a.sys);
+    add(loc.length<=1,5,'Position en arrière-plan',loc.length+' appli'+(loc.length>1?'s':''),'Le GPS en fond vide la batterie.','Voir',"showList('loc')");
+    const idle=apps.filter(a=>!a.sys&&a.last<Date.now()-60*864e5);
+    add(idle.length<=3,5,'Applis inutilisées (2 mois)',idle.length+' appli'+(idle.length>1?'s':''),'À désinstaller pour gagner de la place.','Voir',"S.appSort='unused';tab('apps')");
+  }
+  return L;
+}
+
+function batteryHtml(b){
+  const charging=b.status===2||b.status===5;
+  const cur=Math.abs(b.currentNow||0)/1000, avg=Math.abs(b.currentAvg||b.currentNow||0);
+  const capa=b.level>0&&b.counter>0?Math.round(b.counter/10/b.level):0; // µAh → mAh pleine
+  let autonomy='';
+  if(!charging&&avg>20000&&b.counter>0) autonomy=dur(b.counter/avg*3600e3);
+  const sub=charging?(b.status===5?'Chargée':'En charge'+(b.toFull>0?' · pleine dans '+dur(b.toFull):'')):(autonomy?'Encore ~'+autonomy+' au rythme actuel':'Sur batterie');
+  return `<div class="row"><div class="grow"><div class="mute">Batterie</div><div class="score">${b.level??'?'}%</div>
+    <div class="mute">${sub}</div></div>
+    <svg width="64" height="96" viewBox="0 0 64 96"><rect x="22" y="2" width="20" height="8" rx="3" fill="#B5C7C0"/>
+    <rect x="6" y="10" width="52" height="84" rx="10" fill="none" stroke="#B5C7C0" stroke-width="4"/>
+    <rect x="12" y="${16+72*(1-(b.level||0)/100)}" width="40" height="${72*(b.level||0)/100}" rx="5" fill="${(b.level||0)<20?'#D9480F':'#13A383'}"/></svg></div>
+    <div class="stat">
+      <div><span class="mute">${charging?'Charge':'Consommation'}</span><b>${cur?Math.round(cur)+' mA':'–'}</b></div>
+      <div><span class="mute">Température</span><b>${b.temp??'–'} °C</b></div>
+      <div><span class="mute">Santé</span><b>${HEALTH[b.health]||'–'}</b></div>
+      <div><span class="mute">Cycles</span><b>${b.cycles>0?b.cycles:'–'}</b></div>
+      <div><span class="mute">Capacité estimée</span><b>${capa?capa.toLocaleString('fr-FR')+' mAh':'–'}</b></div>
+      <div><span class="mute">Tension</span><b>${b.volt?(b.volt/1000).toFixed(2)+' V':'–'}</b></div>
+    </div>`;
+}
+function refreshBattery(){ const el=$('batCard'); if(el){ S.sys=sys(); el.innerHTML=batteryHtml(S.sys.bat||{}) } }
+
+function appRow(a,right){
+  return `<div class="app" onclick="appMenu('${esc(a.pkg)}')"><img src="${a.icon}" alt="">
+    <div class="grow"><div class="name">${esc(a.name)}</div><div class="path">${right}</div></div><span class="arrow">›</span></div>`;
+}
+function showList(kind){
+  const apps=(S.apps||[]).filter(a=>!a.sys&&(kind==='bat'?a.bat:a.loc));
+  $('sheet').innerHTML=`<h3>${kind==='bat'?'Sans limite de batterie':'Position en arrière-plan'}</h3>
+    <p class="mute">${kind==='bat'?'Ces applis ont le droit de tourner en fond sans restriction. Touche une appli, puis « Utilisation de la batterie » › <b>Optimisée</b> ou <b>Restreinte</b>.':'Ces applis peuvent demander ta position même fermées. Mets-les sur « Seulement si l’appli est en cours d’utilisation ».'}</p>
+    ${apps.map(a=>`<div class="app" onclick="closeSheet();A.openApp('${esc(a.pkg)}')"><img src="${a.icon}"><div class="grow"><div class="name">${esc(a.name)}</div></div><span class="btn light small">Régler</span></div>`).join('')||'<p class="mute">Aucune 👍</p>'}`;
+  $('ov').classList.remove('hidden');
+}
+
+function renderOpt(){
+  $('dock').innerHTML='';
+  const s=S.sys=sys(), r=s.ram||{};
+  const L=checks(s), lost=L.filter(c=>!c.ok).reduce((t,c)=>t+c.w,0), score=Math.max(0,100-lost);
+  const bad=L.filter(c=>!c.ok);
+  let h=`<div class="card"><div class="row"><div class="grow"><div class="mute">Note de ton téléphone</div>
+      <div class="score" style="color:${score>=80?'#0E7C66':score>=60?'#E8890C':'#D9480F'}">${score}<span style="font-size:20px;color:#8FA39C">/100</span></div>
+      <div class="mute">${bad.length?bad.length+' point'+(bad.length>1?'s':'')+' à améliorer':'Rien à redire ✨'}</div></div>
+      <svg width="70" height="70" viewBox="0 0 70 70"><circle cx="35" cy="35" r="29" fill="none" stroke="#E1EAE6" stroke-width="8"/>
+      <circle cx="35" cy="35" r="29" fill="none" stroke="${score>=80?'#13A383':score>=60?'#E8890C':'#D9480F'}" stroke-width="8" stroke-linecap="round"
+      stroke-dasharray="${182.2*score/100} 182.2" transform="rotate(-90 35 35)"/></svg></div></div>`;
+  h+=`<div class="card" id="batCard">${batteryHtml(s.bat||{})}</div>`;
+  // Performance
+  const ramUsed=r.total-r.avail;
+  h+=`<div class="card"><b>Performance</b>
+    <div class="row" style="margin-top:10px"><div class="grow"><div class="mute">Mémoire vive utilisée</div><div class="bar"><i style="width:${pct(ramUsed,r.total)}%"></i></div></div>
+    <div class="size">${fmt(ramUsed)} / ${fmt(r.total)}</div></div>
+    <div class="row" style="margin-top:10px"><div class="grow"><div class="mute">Stockage utilisé</div><div class="bar"><i style="width:${pct(s.diskTotal-s.diskFree,s.diskTotal)}%"></i></div></div>
+    <div class="size">${fmt(s.diskFree)} libres</div></div>
+    <p class="mute" style="margin:10px 0">Chauffe : <b>${THERM[s.thermal||0]}</b>${s.headroom>0?' · marge avant bridage '+Math.max(0,Math.round((1-s.headroom)*100))+' %':''}</p>
+    <button class="btn light" onclick="freeRam()">Libérer la mémoire vive</button></div>`;
+  // Réglages
+  h+=`<h2>Réglages à vérifier</h2><div class="card" style="padding-top:6px;padding-bottom:6px">`;
+  L.forEach(c=>{ h+=`<div class="chkline"><div class="dot ${c.ok?'ok':'ko'}">${c.ok?'✓':'!'}</div>
+    <div class="grow"><b style="font-size:14px">${c.title}</b><div class="path">${esc(c.val)}${!c.ok&&c.tip?' · '+c.tip:''}</div></div>
+    ${!c.ok&&c.btn?`<button class="btn light small" onclick="${c.act}">${c.btn}</button>`:''}</div>` });
+  if(!S.apps) h+=`<p class="mute">${S.perms.usage?'Analyse des applis…':'Autorise « l’accès aux données d’utilisation » (onglet Applis) pour vérifier aussi les applis.'}</p>`;
+  h+=`</div>`;
+  // Applis gourmandes
+  if(S.apps){
+    const bg=S.apps.filter(a=>a.fgs>60000).sort((a,b)=>b.fgs-a.fgs).slice(0,6);
+    const top=S.apps.filter(a=>a.fg>60000).sort((a,b)=>b.fg-a.fg).slice(0,5);
+    h+=`<h2>Applis gourmandes aujourd’hui</h2><div class="card"><b>Actives en arrière-plan</b>
+      <p class="mute" style="margin:4px 0">Elles tournent même quand tu ne les regardes pas.</p>
+      ${bg.map(a=>appRow(a,'en fond '+dur(a.fgs))).join('')||'<p class="mute">Aucune depuis minuit 👍</p>'}
+      <b style="display:block;margin-top:14px">Temps d’écran</b>
+      ${top.map(a=>appRow(a,'à l’écran '+dur(a.fg))).join('')||'<p class="mute">Rien encore aujourd’hui</p>'}</div>`;
+  }
+  h+=advancedCard();
+  if(S.batStats) h+=batStatsCard();
+  $('main').innerHTML=h;
+}
+
+function freeRam(){
+  if(S.shz==='ok'){
+    const before=(sys().ram||{}).avail||0;
+    toast('Libération de la mémoire…');
+    sh('am kill-all').then(()=>setTimeout(()=>{ const g=((sys().ram||{}).avail||0)-before; toast(g>0?fmt(g)+' de mémoire libérés':'Mémoire déjà optimisée'); render() },1000)).catch(e=>toast(e));
+  } else { toast('Libération de la mémoire…'); A.killBg() }
+}
+function onKilled(g){ toast(g>1048576?fmt(g)+' de mémoire libérés':'Mémoire déjà optimisée (Android gère bien)'); render() }
+
+/* ---------- Mode avancé (Shizuku) ---------- */
+function advancedCard(){
+  const st=S.shz;
+  let h=`<h2>Mode avancé</h2><div class="card"><div class="row"><div class="grow"><b>Shizuku</b>
+    <div class="mute">${{ok:'Connecté : accès complet ✅',denied:'Démarré, mais pas encore autorisé',stopped:'Installé, mais pas démarré',absent:'Pas installé'}[st]}</div></div>
+    <span class="pill">${st==='ok'?'ACTIF':'OFF'}</span></div>`;
+  if(st!=='ok'){
+    h+=`<p class="mute">Shizuku donne à Coup de Balai les mêmes droits qu’un ordinateur branché en mode développeur : vider le cache de toutes les applis en une seconde, voir la vraie consommation de chaque appli, en bloquer en arrière-plan, accélérer le téléphone… Sans root.</p>
+      <ol class="steps mute">
+        <li ${st!=='absent'?'style="opacity:.5"':''}>Installe <b>Shizuku</b> depuis le Play Store.</li>
+        <li ${st==='denied'?'style="opacity:.5"':''}>Active les <b>Options pour les développeurs</b> : Paramètres › À propos du téléphone › touche 7 fois <b>Numéro de build</b>.</li>
+        <li ${st==='denied'?'style="opacity:.5"':''}>Dans Shizuku : <b>Démarrer via le débogage sans fil</b> › <b>Associer</b>, puis suis les étapes (code d’association dans la notification). Une fois associé, touche <b>Démarrer</b>.</li>
+        <li>Reviens ici et autorise Coup de Balai.</li>
+      </ol>
+      <button class="btn" onclick="A.shizukuAsk()">${{absent:'Installer Shizuku',stopped:'Ouvrir Shizuku',denied:'Autoriser Coup de Balai'}[st]}</button>
+      <p class="mute" style="margin-bottom:0">À chaque redémarrage du téléphone, il faut relancer Shizuku (Démarrer, 2 touches).</p></div>`;
+    return h;
+  }
+  const R=S.running, b=(id,title,sub,fn)=>`<button class="act ${R[id]?'run':''}" onclick="${R[id]?'':fn}">${R[id]?'⏳ ':''}${title}<small>${R[id]||sub}</small></button>`;
+  h+=`<div class="grid2" style="margin-top:12px">
+    ${b('stats','🔋 Conso réelle','par appli depuis la dernière charge','loadBatStats()')}
+    ${b('trim','🧹 Vider tous les caches','toutes les applis, en 1 seconde','trimCaches()')}
+    ${b('kill','🧠 Libérer la mémoire','ferme les applis en fond','freeRam()')}
+    ${b('dex','🚀 Optimiser les applis','recompile tout (quelques minutes)','dexopt()')}
+    ${b('anim','⚡ Animations','×'+((S.sys.set||{}).anim??1)+' — toucher pour changer','animMenu()')}
+    ${b('perm','🔑 Autorisations','tout débloquer d’un coup','grantAll()')}
+  </div></div>`;
+  return h;
+}
+function busy(id,msg){ if(msg) S.running[id]=msg; else delete S.running[id]; if(S.tab==='opt') render() }
+
+function loadBatStats(){ busy('stats','lecture…'); A.batteryStats() }
+function onBatStats(d){ busy('stats'); if(!d){ toast('Impossible de lire les statistiques'); return } S.batStats=d; render();
+  setTimeout(()=>{ const el=$('batStats'); if(el) el.scrollIntoView({behavior:'smooth'}) },100) }
+function batStatsCard(){
+  const d=S.batStats, list=d.apps.sort((a,b)=>b.mah-a.mah).slice(0,20), max=list.length?list[0].mah:1;
+  const total=d.drain||list.reduce((t,a)=>t+a.mah,0);
+  return `<div class="card" id="batStats"><b>Consommation depuis la dernière charge</b>
+    <p class="mute" style="margin:4px 0 8px">${Math.round(total)} mAh consommés${d.capacity?' sur '+d.capacity+' mAh':''}. L’écran n’est pas compté ici.</p>
+    ${list.map(a=>`<div style="padding:8px 0;border-bottom:1px solid var(--line)" ${a.pkg?`onclick="appMenu('${esc(a.pkg)}')"`:''}>
+      <div class="row"><div class="grow name">${esc(a.name)}</div><div class="size" style="font-size:13px">${a.mah.toFixed(0)} mAh · ${pct(a.mah,total)} %</div></div>
+      <div class="barh"><i style="width:${pct(a.mah,max)}%"></i></div></div>`).join('')}</div>`;
+}
+function trimCaches(){
+  const before=sys().diskFree||0; busy('trim','vidage…'); toast('Vidage du cache de toutes les applis…');
+  sh('pm trim-caches 999G').then(()=>{
+    const gained=(sys().diskFree||0)-before; busy('trim');
+    toast(gained>0?fmt(gained)+' libérés ✨':'Caches déjà vides'); S.cacheSel=null; if(S.apps) loadApps();
+  }).catch(e=>{ busy('trim'); toast('Erreur : '+e) });
+}
+function dexopt(){
+  busy('dex','en cours, ne ferme pas l’appli…');
+  sh('cmd package bg-dexopt-job').then(()=>{ busy('dex'); toast('Applis optimisées 🚀') }).catch(e=>{ busy('dex'); toast('Erreur : '+e) });
+}
+function animMenu(){
+  $('sheet').innerHTML=`<h3>Vitesse des animations</h3><p class="mute">Plus c’est court, plus le téléphone paraît rapide.</p>
+    <div class="grid2">${[[0.5,'Rapide ×0,5 (conseillé)'],[1,'Normale ×1'],[0,'Désactivées'],[0.75,'Intermédiaire ×0,75']].map(([v,l])=>`<button class="act" onclick="closeSheet();setAnim(${v})">${l}</button>`).join('')}</div>`;
+  $('ov').classList.remove('hidden');
+}
+function setAnim(v){
+  sh(`settings put global window_animation_scale ${v}; settings put global transition_animation_scale ${v}; settings put global animator_duration_scale ${v}`)
+    .then(()=>{ toast('Animations réglées sur ×'+v); render() })
+    .catch(e=>{ if(S.shz!=='ok') A.openSetting('android.settings.APPLICATION_DEVELOPMENT_SETTINGS'); else toast('Erreur : '+e) });
+}
+function grantAll(){
+  const p=S.perms.pkg; if(!OK_PKG.test(p)) return;
+  sh(`appops set ${p} GET_USAGE_STATS allow; appops set ${p} MANAGE_EXTERNAL_STORAGE allow`)
+    .then(()=>{ toast('Toutes les autorisations sont données 🔑'); perms(); if(!S.apps) loadApps(); else render() })
+    .catch(e=>toast('Erreur : '+e));
+}
+
+// Actions avancées dans la fiche d'une appli
+function appExtra(a){
+  if(!OK_PKG.test(a.pkg)) return '';
+  if(S.shz!=='ok') return `<button class="btn light" style="margin-top:10px" onclick="closeSheet();A.openApp('${a.pkg}')">Limiter sa batterie (Utilisation de la batterie › Restreinte)</button>`;
+  return `<h2 style="margin-top:18px">Mode avancé</h2><div class="grid2">
+    <button class="act" onclick="appCmd('am force-stop ${a.pkg}','Appli arrêtée')">⏹ Forcer l’arrêt<small>la ferme complètement</small></button>
+    <div id="bgBtn"><button class="act" style="width:100%">⏳ Arrière-plan<small>vérification…</small></button></div>
+    <button class="act" onclick="confirmOff(this,'${a.pkg}',${a.off})">${a.off?'✅ Réactiver':'⛔ Désactiver'}<small>${a.off?'la rend utilisable':'la gèle sans la désinstaller'}</small></button>
+    <button class="act" onclick="appCmd('pm trim-caches 999G','Caches vidés')">🧹 Vider le cache<small>(de toutes les applis)</small></button>
+  </div>`;
+}
+function appCmd(cmd,msg){ sh(cmd).then(()=>{ toast(msg); }).catch(e=>toast('Erreur : '+e)) }
+function bgState(pkg){
+  if(!OK_PKG.test(pkg)) return;
+  sh(`cmd appops get ${pkg} RUN_ANY_IN_BACKGROUND`).then(out=>{
+    const blocked=/ignore/.test(out), el=$('bgBtn'); if(!el) return;
+    el.innerHTML=`<button class="act" style="width:100%" onclick="setBg('${pkg}',${!blocked})">${blocked?'🔓 Autoriser le fond':'🚫 Bloquer en fond'}<small>${blocked?'actuellement bloquée':'l’empêche de tourner fermée'}</small></button>`;
+  }).catch(()=>{});
+}
+function setBg(pkg,block){
+  appCmd(`cmd appops set ${pkg} RUN_ANY_IN_BACKGROUND ${block?'ignore':'allow'}`, block?'Bloquée en arrière-plan 🚫':'Arrière-plan autorisé');
+  setTimeout(()=>bgState(pkg),400);
+}
+function confirmOff(btn,pkg,isOff){
+  if(!btn.dataset.sure){ btn.dataset.sure=1; btn.innerHTML=isOff?'Confirmer la réactivation ?':'Sûr ? Touche encore<small>son icône va disparaître</small>'; return }
+  sh(isOff?`pm enable ${pkg}`:`pm disable-user --user 0 ${pkg}`).then(()=>{ toast(isOff?'Appli réactivée':'Appli désactivée'); closeSheet(); loadApps() }).catch(e=>toast('Erreur : '+e));
+}
 
 /* ---------- Onglet Fichiers ---------- */
 function storageCard(){
@@ -399,8 +642,10 @@ function renderApps(){
   if(!list.length) h+=`<p class="mute center">Aucune appli ici 👍</p>`;
   list.forEach(a=>{
     const idle=a.last<yr;
+    const tags=(idle?'<span class="tag">inutilisée</span>':'')+(a.off?'<span class="tag">désactivée</span>':'')
+      +(a.bat&&!a.sys?'<span class="tag">batterie illimitée</span>':'')+(a.loc?'<span class="tag">position en fond</span>':'');
     h+=`<div class="app"><img src="${a.icon}" alt="">
-      <div class="grow"><div class="name">${esc(a.name)}${idle?'<span class="tag">inutilisée</span>':''}</div>
+      <div class="grow"><div class="name">${esc(a.name)}${tags}</div>
       <div class="path">${fmt(a.total)} · cache ${fmt(a.cache)} · ouverte ${ago(a.last)}</div></div>
       <button class="btn light small" onclick="appMenu('${esc(a.pkg)}')">⋯</button></div>`;
   });
@@ -408,14 +653,17 @@ function renderApps(){
   $('main').innerHTML=h;
 }
 function appMenu(pkg){
-  const a=S.apps.find(x=>x.pkg===pkg);
+  const a=(S.apps||[]).find(x=>x.pkg===pkg);
+  if(!a){ A.openApp(pkg); return }
   $('sheet').innerHTML=`<div class="row" style="margin-bottom:14px"><img src="${a.icon}" style="width:48px;height:48px;border-radius:12px">
     <div class="grow"><h3 style="margin:0">${esc(a.name)}</h3><div class="mute">${esc(a.pkg)}</div></div></div>
     <p class="mute">Appli ${fmt(a.app)} · données ${fmt(a.data-a.cache)} · cache ${fmt(a.cache)}<br>Dernière ouverture : ${ago(a.last)}</p>
     <button class="btn" style="margin-top:6px" onclick="closeSheet();A.openApp('${esc(a.pkg)}')">Ouvrir les infos de l’appli</button>
     ${a.sys?`<p class="mute" style="margin-top:10px">Appli système : elle ne peut pas être désinstallée, mais tu peux la désactiver depuis ses infos.</p>`
-      :`<button class="btn danger" style="margin-top:10px" onclick="closeSheet();S.apps=null;A.uninstall('${esc(a.pkg)}')">Désinstaller</button>`}`;
+      :`<button class="btn danger" style="margin-top:10px" onclick="closeSheet();S.apps=null;A.uninstall('${esc(a.pkg)}')">Désinstaller</button>`}
+    ${appExtra(a)}`;
   $('ov').classList.remove('hidden');
+  if(S.shz==='ok') bgState(a.pkg);
 }
 
 /* ---------- Onglet Cache ---------- */
@@ -429,7 +677,8 @@ function renderCache(){
   const selT=list.filter(a=>S.cacheSel.has(a.pkg)).reduce((s,a)=>s+a.cache,0);
   let h=`<div class="card"><div class="mute">Cache total des applis (navigateurs compris)</div>
     <div class="big">${fmt(total)}</div>
-    <p class="mute" style="margin:6px 0 0">Le cache, ce sont des copies temporaires (images, pages web…) que les applis recréent au besoin. Le vider ne supprime ni tes comptes ni tes données.</p></div>`;
+    <p class="mute" style="margin:6px 0 0">Le cache, ce sont des copies temporaires (images, pages web…) que les applis recréent au besoin. Le vider ne supprime ni tes comptes ni tes données.</p>
+    ${S.shz==='ok'?`<button class="btn" style="margin-top:12px" onclick="trimCaches()">⚡ Tout vider d’un coup (mode avancé)</button>`:''}</div>`;
   if(S.perms.auto===false){
     h+=`<div class="card"><b>Version légère</b>
       <p class="mute" style="margin:6px 0 0">Cette version n’a pas le nettoyage automatique. Touche « Vider » sur une appli : sa page s’ouvre, puis <b>Stockage et cache</b> › <b>Vider le cache</b>, et reviens avec le bouton retour.</p></div>`;
@@ -480,7 +729,8 @@ function onCacheDone(n,total){
   S.cacheSel=null; loadApps();
 }
 
-render();
+tab('opt');
+setInterval(()=>{ if(S.tab==='opt' && $('ov').classList.contains('hidden')) refreshBattery() },3000);
 </script>
 </body>
 </html>
