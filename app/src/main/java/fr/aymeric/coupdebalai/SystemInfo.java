@@ -75,7 +75,11 @@ class SystemInfo {
             set.put("anim", Settings.Global.getFloat(c.getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f));
             set.put("winAnim", Settings.Global.getFloat(c.getContentResolver(), Settings.Global.WINDOW_ANIMATION_SCALE, 1f));
             // Options pour les développeurs activées ? (nécessaires pour les animations et Shizuku)
-            set.put("dev", Settings.Global.getInt(c.getContentResolver(), Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1);
+            // Sur les Android récents ce réglage n'est pas toujours lisible : on croise plusieurs indices
+            boolean dev = Settings.Global.getInt(c.getContentResolver(), Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+                    || Settings.Secure.getInt(c.getContentResolver(), "development_settings_enabled", 0) == 1
+                    || Settings.Global.getInt(c.getContentResolver(), Settings.Global.ADB_ENABLED, 0) == 1;
+            set.put("dev", dev);
             o.put("set", set);
         } catch (Exception e) {
             try { o.put("error", e.toString()); } catch (Exception ignored) {}
