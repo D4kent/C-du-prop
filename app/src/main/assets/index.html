@@ -324,9 +324,17 @@ function renderOpt(){
 function openDev(){
   // Avec le droit permanent ou Shizuku, pas besoin des options développeur : on règle directement
   if(S.shz==='ok' || A.canWriteSecure()){ animMenu(); return }
-  // Dans tous les cas on ouvre la page ; l'aide n'apparaît que si on n'a pas détecté les options
+  // Options déjà activées : on explique quoi changer, puis on ouvre la page
+  if((S.sys.set||{}).dev){
+    $('sheet').innerHTML=`<h3>Accélère les animations</h3>
+      <ol class="steps mute"><li>Touche la <b>loupe 🔍</b> en haut et tape <b>animation</b> (ou descends jusqu’à la section <b>Dessin</b>).</li>
+      <li>Mets <b>0,5x</b> sur les 3 lignes : <b>Échelle d’animation des fenêtres</b>, <b>des transitions</b> et <b>de durée d’animation</b>.</li>
+      <li>Reviens ici avec le bouton retour.</li></ol>
+      <button class="btn" onclick="closeSheet();A.openSetting('android.settings.APPLICATION_DEVELOPMENT_SETTINGS')">Ouvrir les options pour les développeurs</button>
+      <p class="mute center" style="margin-bottom:0">Avec Shizuku, l’appli le fait toute seule en un tap.</p>`;
+    $('ov').classList.remove('hidden'); return;
+  }
   A.openSetting('android.settings.APPLICATION_DEVELOPMENT_SETTINGS');
-  if((S.sys.set||{}).dev) return;
   $('sheet').innerHTML=`<h3>Active d’abord les options pour les développeurs</h3>
     <ol class="steps mute"><li>Ouvre <b>À propos du téléphone</b> (bouton ci-dessous).</li>
     <li>Descends tout en bas et touche <b>7 fois « Numéro de build »</b>, puis entre ton code.</li>
